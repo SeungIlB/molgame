@@ -4,9 +4,6 @@ import { fileURLToPath } from 'node:url';
 const db = new DatabaseSync(fileURLToPath(new URL('./words.sqlite', import.meta.url)), { readOnly: true });
 const lookup = db.prepare('SELECT 1 FROM words WHERE word = ?');
 const choices = db.prepare('SELECT word FROM words WHERE initial = ?');
-const starters = db.prepare(`SELECT w.word FROM words w WHERE EXISTS
-  (SELECT 1 FROM words n WHERE n.initial = substr(w.word,-1) AND n.word <> w.word)
-  ORDER BY w.frequency DESC, w.word LIMIT 500`).all();
 
 // Apply the initial-sound substitutions to the open syllable, keeping its coda.
 const initialSound = new Map([
@@ -22,6 +19,16 @@ function allowedInitials(word) {
   const replacement = initialSound.get(String.fromCharCode(code - coda));
   return replacement ? [last, String.fromCharCode(replacement.charCodeAt(0) + coda)] : [last];
 }
+
+const initialCounts = new Map(db.prepare('SELECT initial, count(*) AS total FROM words GROUP BY initial')
+  .all().map(({ initial, total }) => [initial, total]));
+const starters = db.prepare('SELECT word FROM words ORDER BY frequency DESC, word').all()
+  .filter(({ word }) => {
+    const initials = allowedInitials(word);
+    const total = initials.reduce((sum, initial) => sum + (initialCounts.get(initial) ?? 0), 0);
+    // The starter is already used, so it cannot count as its own reply.
+    return total - Number(initials.includes(word[0])) >= 3;
+  }).slice(0, 500);
 
 function finish(game, winner = null) {
   game.active = false;
@@ -40,6 +47,7 @@ function advance(game, now, eliminate) {
 export const wordchain = {
   allowedInitials,
   start(mode, ids, now) {
+    if (!starters.length) throw Error('이어갈 수 있는 첫 제시어가 사전에 없습니다.');
     return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)].word],
       deadline: mode === 'timed' ? now + 30_000 : null, winner: null };
   },

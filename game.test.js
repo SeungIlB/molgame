@@ -12,7 +12,10 @@ test('both modes, dictionary validation and timed elimination', () => {
   assert.throws(() => wordchain.submit(game, 'a', 'word', 'xyz', 1), /사전/);
   assert.throws(() => wordchain.submit(game, 'a', 'word', game.words[0], 1), /이미/);
   const db = new DatabaseSync('words.sqlite', { readOnly: true });
-  const next = db.prepare('SELECT word FROM words WHERE initial = ? AND word <> ? LIMIT 1').get(game.words[0].at(-1), game.words[0]).word;
+  const first = game.words[0];
+  const next = wordchain.allowedInitials(first)
+    .map(initial => db.prepare('SELECT word FROM words WHERE initial = ? AND word <> ? LIMIT 1').get(initial, first))
+    .find(Boolean).word;
   db.close();
   wordchain.submit(game, 'a', 'word', next, 1);
   assert.equal(game.words.at(-1), next);
@@ -23,6 +26,20 @@ test('both modes, dictionary validation and timed elimination', () => {
   wordchain.submit(friendly, 'a', 'pass', '', 1);
   assert.equal(friendly.turn, 1);
   assert.equal(friendly.deadline, null);
+});
+
+test('starting words allow at least three unused responses', t => {
+  const db = new DatabaseSync('words.sqlite', { readOnly: true });
+  t.after(() => db.close());
+  const replies = db.prepare('SELECT count(*) AS total FROM words WHERE initial = ? AND word <> ?');
+  const random = t.mock.method(Math, 'random', () => 0);
+  for (let i = 0; i < 500; i++) {
+    random.mock.mockImplementation(() => (i + 0.5) / 500);
+    const { words: [first] } = wordchain.start('friendly', ['a', 'b'], 0);
+    const total = wordchain.allowedInitials(first)
+      .reduce((sum, initial) => sum + replies.get(initial, first).total, 0);
+    assert.ok(total >= 3, first);
+  }
 });
 
 test('initial sound substitution preserves codas and applies only forward', () => {
