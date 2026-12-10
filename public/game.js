@@ -3,6 +3,8 @@ const lobby = $('lobby');
 const shell = $('shell');
 const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
 const roomInput = $('code');
+const gameType = $('gameType');
+gameType.onchange = () => { $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true'; };
 if (invite && /^[A-F0-9]{12}$/.test(invite)) roomInput.value = invite;
 let socket, session, request, state, retry, reconnectSince;
 let lastChat = 0;
@@ -101,12 +103,15 @@ function connect() {
 }
 function render(message) {
   state = message;
-  const { players, game, chat, host, mode } = message;
+  const { players, game, chat, host, mode, gameId } = message;
   const name = id => players.find(p => p.id === id)?.name ?? '퇴장한 참가자';
   const count = players.length;
   $('playerCount').textContent = count + '/8';
-  $('modeLabel').textContent = mode === 'timed' ? '30초 탈락' : '친선';
-  const roster = JSON.stringify([players, host, game?.active && game.order[game.turn]]);
+  const label = Array.from(gameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
+  $('systemTab').textContent = label;
+  $('modeLabel').textContent = label + ' · ' + (mode === 'race' ? '5문제 점수제' : mode === 'timed' ? '30초 탈락' : '친선');
+  const current = game?.active && !game.simultaneous ? game.order[game.turn] : null;
+  const roster = JSON.stringify([players, host, current]);
   if (roster !== lastRoster) {
     if (lastRoster) {
       const [previous] = JSON.parse(lastRoster);
@@ -117,7 +122,7 @@ function render(message) {
     $('players').replaceChildren(...players.map(player => {
       const item = document.createElement('li');
       item.textContent = player.name + (player.id === host ? ' · 방장' : '');
-      if (game?.active && player.id === game.order[game.turn]) item.className = 'current';
+      if (player.id === current) item.className = 'current';
       return item;
     }));
   }
@@ -132,23 +137,34 @@ function render(message) {
   if (changed !== lastGame) {
     lastGame = changed;
     if (game) {
-      if (game.active && !lastGameState?.active) system('라운드 시작 · ' + game.words[0]);
+      if (game.active && !lastGameState?.active) system('라운드 시작 · ' + (game.prompt ?? game.words[0]));
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
         for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ' + word);
       }
-      if (game.active) system(name(game.order[game.turn]) + '님 차례');
-      else system(game.winner ? name(game.winner) + '님 승리' : '라운드 종료');
+      if (game.reveal && game.reveal.number !== lastGameState?.reveal?.number) {
+        system('정답 · ' + game.reveal.answer + (game.reveal.player ? ' · ' + name(game.reveal.player) : ' · 시간 초과'));
+      }
+      if (game.active && current) system(name(current) + '님 차례');
+      else if (game.active && game.round !== lastGameState?.round && lastGameState?.active) system('다음 문제 · ' + game.prompt);
+      if (!game.active) system(game.winner ? name(game.winner) + '님 승리' : '라운드 종료');
     }
     lastGameState = game;
   }
-  const myTurn = game?.active && game.order[game.turn] === session.id;
+  const myTurn = current === session.id;
+  const canAnswer = myTurn || (game?.active && game.simultaneous && game.order.includes(session.id));
   $('start').hidden = $('end').hidden = host !== session.id;
   $('start').disabled = count < 2 || !!game?.active;
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
-  $('submitWord').disabled = !myTurn;
-  $('turn').textContent = game?.active ? (myTurn ? '내 차례' : name(game.order[game.turn]) + '님 차례') : '라운드 대기 중';
-  $('hint').textContent = game?.active ? '마지막 단어 ' + game.words.at(-1) + ' · 시작 글자 ' + (game.initials ?? [game.words.at(-1).at(-1)]).join(' / ') : '방장이 게임을 시작하면 첫 단어가 표시됩니다.';
+  $('pass').hidden = mode === 'race';
+  $('submitWord').disabled = !canAnswer;
+  $('word').maxLength = mode === 'race' ? 240 : 20;
+  $('word').placeholder = mode === 'race' ? '답 입력' : '단어 입력';
+  $('turn').textContent = game?.active ? (game.simultaneous ? '문제 ' + game.round + '/' + game.total : myTurn ? '내 차례' : name(current) + '님 차례') : '라운드 대기 중';
+  const lastWord = game?.words.at(-1);
+  $('hint').textContent = game?.active ? game.prompt ?? ('마지막 단어 ' + lastWord + ' · 시작 글자 ' + (game.initials ?? [lastWord.at(-1)]).join(' / ')) : '방장이 시작하면 문제가 표시됩니다.';
+  $('scores').hidden = !game?.scores;
+  $('scores').textContent = game?.scores ? Object.entries(game.scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ') : '';
   countdown();
 }
 function countdown() {
@@ -171,13 +187,13 @@ $('lobbyForm').onsubmit = event => {
   }
   $('notice').textContent = '';
   $('join').disabled = $('create').disabled = true;
-  request = { type, name, code, mode: $('mode').value };
+  request = { type, name, code, gameId: gameType.value, mode: $('mode').value };
   connect();
 };
 $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');
-  if (field.value.trim() && send('word', { value: field.value })) field.value = '';
+  if (field.value.trim() && send('word', { value: field.value, round: state?.game?.round })) field.value = '';
 };
 $('chatForm').onsubmit = event => {
   event.preventDefault();

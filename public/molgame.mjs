@@ -2,11 +2,11 @@ import { createInterface } from 'node:readline';
 const production = 'wss://molgame.vercel.app/api/game';
 const args = process.argv.slice(2);
 const endpoint = /^wss?:\/\//.test(args[0] ?? '') ? args.shift() : production;
-const [action, name, option] = args;
+const [action, name, option, gameId] = args;
 if (!endpoint || !name || !['create', 'join'].includes(action) ||
     (action === 'create' && !['timed', 'friendly'].includes(option)) ||
     (action === 'join' && !/^[a-f0-9]{12}$/i.test(option ?? ''))) {
-  console.log('node molgame.mjs create <닉네임> <timed|friendly>');
+  console.log('node molgame.mjs create <닉네임> <timed|friendly> [게임 ID]');
   console.log('node molgame.mjs join <닉네임> <초대코드>');
   process.exit(1);
 }
@@ -23,6 +23,7 @@ let quitting = false;
 let retrySince;
 let timer;
 let failures = 0;
+let round;
 const print = text => {
   if (process.stdout.isTTY) process.stdout.write('\r\x1b[2K');
   console.log(text);
@@ -43,7 +44,7 @@ function connect() {
   const handshake = setTimeout(() => ws.close(), 8000);
   ws.addEventListener('open', () => send(session
     ? { type: 'join', code: session.code, name, token: session.token }
-    : { type: action, name, code: option?.toUpperCase(), mode: option }));
+    : { type: action, name, code: option?.toUpperCase(), mode: option, gameId }));
   ws.addEventListener('close', ({ code }) => {
     clearTimeout(handshake);
     if (quitting) return stop();
@@ -77,6 +78,7 @@ function connect() {
     }
     if (message.type !== 'state') return;
     const { players, game, chat, host } = message;
+    round = game?.round;
     for (const item of chat) {
       if (item.id > lastChat) print(`[채팅] ${item.name}  ${item.value}`);
     }
@@ -87,10 +89,11 @@ function connect() {
     const playerName = id => players.find(player => player.id === id)?.name ?? '퇴장한 참가자';
     print(`참가 ${players.length}/8  ${players.map(player => player.name + (player.id === host ? ' (방장)' : '')).join(', ')}`);
     if (game?.active) {
-      const word = game.words.at(-1);
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
-      const initials = (game.initials ?? [word.at(-1)]).join(' / ');
-      print(`${word} → [${initials}]  ${playerName(game.order[game.turn])} 차례${time}`);
+      const word = game.words.at(-1);
+      const prompt = game.prompt ?? (word + ' → [' + (game.initials ?? [word?.at(-1)]).join(' / ') + ']');
+      const turn = game.simultaneous ? `문제 ${game.round}/${game.total}` : playerName(game.order[game.turn]) + ' 차례';
+      print(`${prompt}  ${turn}${time}`);
     } else if (game) print(game.winner ? `승리  ${playerName(game.winner)}` : '라운드 종료');
   });
 }
@@ -112,7 +115,7 @@ rl.on('line', line => {
   else if (value.startsWith('/chat ')) send({ type: 'chat', value: value.slice(6) });
   else if (['/start', '/pass', '/end'].includes(value)) send({ type: value.slice(1) });
   else if (value.startsWith('/')) print('명령 목록은 /help를 입력하세요.');
-  else send({ type: 'word', value });
+  else send({ type: 'word', value, round });
   if (!quitting) rl.prompt();
 });
 rl.prompt();

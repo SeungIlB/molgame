@@ -18,6 +18,7 @@
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
 <input id="code" aria-label="초대 코드" placeholder="초대 코드" maxlength="12" spellcheck="false">
 <button id="join" type="submit" class="primary">참가</button>
+<select id="gameType" aria-label="게임 종류"><option value="wordchain">끝말잇기</option></select>
 <select id="mode" aria-label="게임 모드"><option value="timed">30초 탈락</option><option value="friendly">친선</option></select>
 <button id="create" type="submit">방 만들기</button>
 </form>
@@ -32,9 +33,9 @@
 <button id="leave" type="button">방 나가기</button>
 </aside>
 <article>
-<div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p></div>
+<div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p></div>
 <div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
-<form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 단어" placeholder="단어 입력" autocomplete="off" maxlength="20"><button class="primary" id="submitWord" type="submit">제출</button></form>
+<form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button></div>
 </article>
 <section class="chat" aria-label="게임과 채팅">

@@ -19,8 +19,10 @@ function snapshot(ws, state) {
   if (ws.version >= state.version) return;
   ws.version = state.version;
   const { players, game, ...rest } = state;
-  const initials = game?.active && games[state.gameId].allowedInitials?.(game.words.at(-1));
-  send(ws, { type: 'state', ...rest, game: initials ? { ...game, initials } : game,
+  const rules = games[state.gameId];
+  const initials = game?.active && rules.allowedInitials?.(game.words.at(-1));
+  const view = rules.view ? rules.view(game) : game;
+  send(ws, { type: 'state', ...rest, game: initials ? { ...view, initials } : view,
     players: players.map(({ id, name }) => ({ id, name })) });
 }
 const update = createStore((code, state) => {
@@ -59,7 +61,10 @@ async function dispatch(ws, message) {
     const state = await update(code, room => {
       if (type === 'create') {
         if (room) throw Error('방을 다시 생성해 주세요.');
-        room = { host: null, players: [], gameId: 'wordchain', mode: message.mode === 'timed' ? 'timed' : 'friendly', game: null, chat: [], chatId: 0 };
+        const gameId = message.gameId ?? 'wordchain';
+        if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error('게임 종류를 확인해 주세요.');
+        const mode = games[gameId].race ? 'race' : message.mode === 'timed' ? 'timed' : 'friendly';
+        room = { host: null, players: [], gameId, mode, game: null, chat: [], chatId: 0 };
       }
       if (!room) throw Error('방을 찾을 수 없습니다.');
       sweep(room, now);
@@ -120,7 +125,7 @@ async function dispatch(ws, message) {
       case 'word':
       case 'pass':
         if (changed) throw Error('차례가 변경되었습니다. 상태를 확인하세요.');
-        rules.submit(room.game, player.id, type, value, now);
+        rules.submit(room.game, player.id, type, value, now, message.round);
         break;
       default: throw Error('알 수 없는 명령입니다.');
     }
