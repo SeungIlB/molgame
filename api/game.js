@@ -5,8 +5,9 @@ import { createStore } from '../store.js';
 import { wordchain } from '../wordchain.js';
 import { hunmin } from '../games/hunmin.js';
 import { typing } from '../games/typing.js';
+import { quiz } from '../games/quiz.js';
 
-const games = { wordchain, hunmin, typing };
+const games = { wordchain, hunmin, typing, quiz };
 const lease = 60_000;
 const rooms = new Map();
 const server = createServer((_req, res) => {
