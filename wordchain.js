@@ -36,12 +36,22 @@ export function finish(game, winner = null) {
   game.winner = winner;
 }
 
+export function turnDeadline(mode, now, survivalSeconds = 15) {
+  if (mode === 'survival') return now + survivalSeconds * 1000;
+  return mode === 'timed' ? now + 30_000 : null;
+}
+
 export function advance(game, now, eliminate) {
   if (eliminate) game.order.splice(game.turn, 1);
   else game.turn++;
   game.turn %= game.order.length || 1;
   if (game.order.length < 2) return finish(game, game.order[0]);
-  game.deadline = game.mode === 'timed' ? now + 30_000 : null;
+  game.deadline = turnDeadline(game.mode, now, game.survivalSeconds);
+}
+
+export function advanceAfterAnswer(game, now) {
+  if (game.mode === 'survival') game.survivalSeconds = Math.max(5, (game.survivalSeconds ?? 15) - 1);
+  advance(game, now, false);
 }
 
 export const wordchain = {
@@ -49,7 +59,7 @@ export const wordchain = {
   start(mode, ids, now) {
     if (!starters.length) throw Error('이어갈 수 있는 첫 제시어가 사전에 없습니다.');
     return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)].word],
-      deadline: mode === 'timed' ? now + 30_000 : null, winner: null };
+      deadline: turnDeadline(mode, now), winner: null };
   },
   tick(game, now) {
     if (game?.active && game.deadline && now >= game.deadline) advance(game, now, true);
@@ -66,7 +76,7 @@ export const wordchain = {
   end: finish,
   submit(game, id, action, value, now) {
     if (!game?.active || game.order[game.turn] !== id) throw Error('현재 차례가 아닙니다.');
-    if (action === 'pass') return advance(game, now, game.mode === 'timed');
+    if (action === 'pass') return advance(game, now, game.mode !== 'friendly');
     const word = value.normalize('NFC');
     if (!/^[가-힣]{2,20}$/u.test(word) || !lookup.get(word)) throw Error('사전에 등록된 명사를 입력하세요.');
     if (game.words.includes(word)) throw Error('이미 사용한 단어입니다.');
@@ -76,9 +86,9 @@ export const wordchain = {
     const hasContinuation = allowedInitials(word).some(initial =>
       choices.all(initial).some(row => !game.words.includes(row.word)));
     if (game.words.length >= 500 || !hasContinuation) {
-      return finish(game, game.mode === 'timed' ? id : null);
+      return finish(game, game.mode !== 'friendly' ? id : null);
     }
-    advance(game, now, false);
+    advanceAfterAnswer(game, now);
   },
 };
 

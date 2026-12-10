@@ -114,7 +114,8 @@ function render(message) {
   const count = players.length;
   $('playerCount').textContent = count + '/8';
   const label = Array.from(gameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
-  const modeLabel = mode === 'race' ? '5문제 점수제' : mode === 'timed' ? '30초 탈락' : '친선';
+  const modeLabel = mode === 'race' ? '5문제 점수제' :
+    Array.from($('mode').options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
   $('modeLabel').textContent = label + ' · ' + modeLabel;
   const key = JSON.stringify([host, gameId, mode, !!game?.active]);

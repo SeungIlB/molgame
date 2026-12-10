@@ -52,7 +52,8 @@ function detach(ws) {
 
 function gameSettings(gameId, mode) {
   if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error('게임 종류를 확인해 주세요.');
-  return { gameId, mode: games[gameId].race ? 'race' : mode === 'timed' ? 'timed' : 'friendly' };
+  return { gameId, mode: games[gameId].race ? 'race' :
+    ['timed', 'survival'].includes(mode) ? mode : 'friendly' };
 }
 
 async function dispatch(ws, message) {

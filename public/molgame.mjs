@@ -4,9 +4,9 @@ const args = process.argv.slice(2);
 const endpoint = /^wss?:\/\//.test(args[0] ?? '') ? args.shift() : production;
 const [action, name, option, gameId] = args;
 if (!endpoint || !name || !['create', 'join'].includes(action) ||
-    (action === 'create' && !['timed', 'friendly'].includes(option)) ||
+    (action === 'create' && !['timed', 'friendly', 'survival'].includes(option)) ||
     (action === 'join' && !/^[a-f0-9]{12}$/i.test(option ?? ''))) {
-  console.log('node molgame.mjs create <닉네임> <timed|friendly> [게임 ID]');
+  console.log('node molgame.mjs create <닉네임> <friendly|timed|survival> [게임 ID]');
   console.log('node molgame.mjs join <닉네임> <초대코드>');
   process.exit(1);
 }
