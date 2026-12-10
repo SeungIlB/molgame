@@ -149,6 +149,7 @@ button.primary:disabled { color: #858991; }
   input, select { font-size: max(1rem, 16px); }
 }
 @media (display-mode: picture-in-picture) {
+  #miniHelp { display: none; }
   .shell { --gutter: 10px; }
   .room-sidebar {
     display: grid;

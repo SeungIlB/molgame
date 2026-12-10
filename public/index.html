@@ -8,7 +8,7 @@
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=mini-only"></script>
+<script type="module" src="/game.js?v=mini-guide"></script>
 </head>
 <body>
 <div id="app">
@@ -18,6 +18,7 @@
 <h1 id="title"><span aria-hidden="true">&gt; </span>친구와 몰래 즐기는 단어 게임</h1>
 <p class="muted">끝말잇기부터 자음퀴즈까지, 최대 8명이 함께 즐길 수 있어요.</p>
 <p class="muted">닉네임을 입력해 방을 만들거나 초대 코드로 참가하세요.</p>
+<p id="miniHelp" class="muted" hidden>상단의 <strong>미니 창</strong>을 누르고 창 모서리를 드래그해 원하는 크기로 조절하세요. 잠깐 창을 치우고 싶다면 <strong>×(닫기)</strong>를 누르세요. 같은 방이 원래 탭으로 돌아갑니다.</p>
 <form id="lobbyForm" aria-describedby="notice">
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
 <input id="code" aria-label="초대 코드" placeholder="초대 코드" maxlength="12" spellcheck="false">

@@ -271,6 +271,7 @@ if (pictureInPicture) {
   const notice = $('miniNotice');
   $('restoreWindow').onclick = () => pictureInPicture.window?.close();
   miniWindow.hidden = false;
+  $('miniHelp').hidden = false;
   miniWindow.onclick = async () => {
     miniWindow.disabled = true;
     try {
