@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { chemicalNames, chemicalsByInitial } from './games/chemical-names.js';
 
 const db = new DatabaseSync(fileURLToPath(new URL('./words.sqlite', import.meta.url)), { readOnly: true });
 const lookup = db.prepare('SELECT 1 FROM words WHERE word = ?');
@@ -56,10 +57,10 @@ export function advanceAfterAnswer(game, now) {
 
 export const wordchain = {
   allowedInitials,
-  start(mode, ids, now) {
+  start(mode, ids, now, { technicalWords = false } = {}) {
     if (!starters.length) throw Error('이어갈 수 있는 첫 제시어가 사전에 없습니다.');
     return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)].word],
-      deadline: turnDeadline(mode, now), winner: null };
+      deadline: turnDeadline(mode, now), winner: null, technicalWords };
   },
   tick(game, now) {
     if (game?.active && game.deadline && now >= game.deadline) advance(game, now, true);
@@ -77,14 +78,24 @@ export const wordchain = {
   submit(game, id, action, value, now) {
     if (!game?.active || game.order[game.turn] !== id) throw Error('현재 차례가 아닙니다.');
     if (action === 'pass') return advance(game, now, game.mode !== 'friendly');
-    const word = value.normalize('NFC');
-    if (!/^[가-힣]{2,20}$/u.test(word) || !lookup.get(word)) throw Error('사전에 등록된 명사를 입력하세요.');
-    if (game.words.includes(word)) throw Error('이미 사용한 단어입니다.');
+    const normalized = value.normalize('NFC');
+    const compact = normalized.replaceAll(' ', '');
+    const aliases = game.technicalWords ? chemicalNames : null;
+    const word = aliases?.has(compact) ? compact : normalized;
+    if (!/^[가-힣]{2,20}$/u.test(word) || (!aliases?.has(word) && !lookup.get(word))) {
+      throw Error(game.technicalWords ? '사전 명사 또는 등록된 전문용어를 입력하세요.' : '사전에 등록된 명사를 입력하세요.');
+    }
+    const identity = name => aliases?.get(name) ?? name;
+    const used = new Set(game.words.map(identity));
+    const key = identity(word);
+    if (used.has(key)) throw Error('이미 사용한 단어입니다.');
     const initials = allowedInitials(game.words.at(-1));
     if (!initials.includes(word[0])) throw Error(initials.join(' 또는 ') + '로 시작하는 단어를 입력하세요.');
     game.words.push(word);
+    used.add(key);
     const hasContinuation = allowedInitials(word).some(initial =>
-      choices.all(initial).some(row => !game.words.includes(row.word)));
+      choices.all(initial).some(row => !used.has(identity(row.word))) ||
+      (game.technicalWords && chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name)))));
     if (game.words.length >= 500 || !hasContinuation) {
       return finish(game, game.mode !== 'friendly' ? id : null);
     }

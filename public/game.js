@@ -6,7 +6,10 @@ const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
 const resumeKey = 'molgame:room-session';
 const roomInput = $('code');
 const gameType = $('gameType');
-gameType.onchange = () => { $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true'; };
+gameType.onchange = () => {
+  $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true';
+  $('technicalOption').hidden = gameType.value !== 'wordchain';
+};
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
 for (const option of gameType.options) roomGameType.append(option.cloneNode(true));
@@ -149,6 +152,7 @@ function connect() {
 function render(message) {
   state = message;
   const { players, game, chat, host, mode, gameId } = message;
+  const technicalWords = message.technicalWords === true;
   const name = id => players.find(p => p.id === id)?.name ?? '퇴장한 참가자';
   const count = players.length;
   $('playerCount').textContent = count + '/8';
@@ -156,16 +160,20 @@ function render(message) {
   const modeLabel = mode === 'race' ? '5문제 점수제' :
     Array.from($('mode').options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
-  $('modeLabel').textContent = label + ' · ' + modeLabel;
-  const key = JSON.stringify([host, gameId, mode, !!game?.active]);
+  const settingsLabel = label + ' · ' + modeLabel + (technicalWords ? ' · 전문용어 허용' : '');
+  $('modeLabel').textContent = settingsLabel;
+  const key = JSON.stringify([host, gameId, mode, !!game?.active, technicalWords]);
   if (settingsKey !== key) {
     if (settingsKey) {
-      const [, previousGame, previousMode] = JSON.parse(settingsKey);
-      if (previousGame !== gameId || previousMode !== mode) system('게임 변경 · ' + label + ' · ' + modeLabel);
+      const [, previousGame, previousMode, , previousTechnicalWords] = JSON.parse(settingsKey);
+      if (previousGame !== gameId || previousMode !== mode || previousTechnicalWords !== technicalWords) {
+        system('게임 변경 · ' + settingsLabel);
+      }
     }
     settingsKey = key;
     roomGameType.value = gameId;
     roomMode.value = mode === 'race' ? 'timed' : mode;
+    $('roomTechnicalWords').checked = technicalWords;
   }
   $('roomSettings').hidden = host !== session.id;
   updateRoomSettings();
@@ -238,6 +246,8 @@ function updateRoomSettings() {
   const active = !!state?.game?.active;
   roomGameType.disabled = $('applySettings').disabled = active;
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
+  $('roomTechnicalOption').hidden = roomGameType.value !== 'wordchain';
+  $('roomTechnicalWords').disabled = active;
 }
 function countdown() {
   const deadline = state?.game?.active && state.game.deadline;
@@ -261,7 +271,8 @@ $('lobbyForm').onsubmit = event => {
   }
   $('notice').textContent = '';
   $('join').disabled = $('create').disabled = true;
-  request = { type, name, code, gameId: gameType.value, mode: $('mode').value };
+  request = { type, name, code, gameId: gameType.value, mode: $('mode').value,
+    technicalWords: $('technicalWords').checked };
   connect();
 };
 const miniWindow = $('miniWindow');
@@ -322,7 +333,8 @@ $('ready').onclick = () => {
 roomGameType.onchange = updateRoomSettings;
 $('roomSettings').onsubmit = event => {
   event.preventDefault();
-  if (!$('applySettings').disabled) action('configure', { gameId: roomGameType.value, mode: roomMode.value });
+  if (!$('applySettings').disabled) action('configure', { gameId: roomGameType.value, mode: roomMode.value,
+    technicalWords: $('roomTechnicalWords').checked });
 };
 $('leave').onclick = () => {
   send('quit');

@@ -102,7 +102,8 @@ button.primary:disabled { color: #858991; }
 #lobby { max-width: 690px; padding: var(--gutter); }
 #lobby h1 { color: var(--accent); }
 #lobby form { margin-top: 14px; }
-#lobby input { width: min(160px, 100%); }
+#lobby input:not([type=checkbox]) { width: min(160px, 100%); }
+.technical-option { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 #notice { margin-top: 9px; color: var(--message-error); }
 .prompt, .current { color: var(--accent); }
 .message-chat { color: var(--message-chat); }
@@ -135,8 +136,8 @@ button.primary:disabled { color: #858991; }
   .chat { grid-column: auto; margin: 0 var(--gutter) max(12px, env(safe-area-inset-bottom)); }
   .chat .log { height: clamp(106px, 20svh, 185px); }
   #lobbyForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  #lobbyForm #name, #lobbyForm #create { grid-column: 1 / -1; }
-  #lobbyForm input { width: 100%; }
+  #lobbyForm #name, #lobbyForm #create, #technicalOption { grid-column: 1 / -1; }
+  #lobbyForm input:not([type=checkbox]) { width: 100%; }
   #roomSettings select { flex: 1 1 auto; }
   #readyStatus { flex-basis: 100%; }
 }
@@ -147,6 +148,8 @@ button.primary:disabled { color: #858991; }
 @media (pointer: coarse) {
   button, select, input { min-height: 44px; padding-inline: 9px; }
   input, select { font-size: max(1rem, 16px); }
+  .technical-option { min-height: 44px; }
+  .technical-option input { min-height: 0; }
 }
 @media (display-mode: picture-in-picture) {
   #miniHelp { display: none; }

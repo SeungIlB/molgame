@@ -50,10 +50,11 @@ function detach(ws) {
   if (peers?.size === 0) rooms.delete(ws.code);
 }
 
-function gameSettings(gameId, mode) {
+function gameSettings(gameId, mode, technicalWords) {
   if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error('게임 종류를 확인해 주세요.');
   return { gameId, mode: games[gameId].race ? 'race' :
-    ['timed', 'survival'].includes(mode) ? mode : 'friendly' };
+    ['timed', 'survival'].includes(mode) ? mode : 'friendly',
+    technicalWords: gameId === 'wordchain' && technicalWords === true };
 }
 
 async function dispatch(ws, message) {
@@ -71,7 +72,7 @@ async function dispatch(ws, message) {
     const state = await update(code, room => {
       if (type === 'create') {
         if (room) throw Error('방을 다시 생성해 주세요.');
-        const settings = gameSettings(message.gameId ?? 'wordchain', message.mode);
+        const settings = gameSettings(message.gameId ?? 'wordchain', message.mode, message.technicalWords);
         room = { host: null, players: [], ...settings, game: null, chat: [], chatId: 0 };
       }
       if (!room) throw Error('방을 찾을 수 없습니다.');
@@ -132,13 +133,14 @@ async function dispatch(ws, message) {
         if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
           throw Error('모든 참가자가 준비해야 게임을 시작할 수 있습니다.');
         }
-        room.game = rules.start(room.mode, room.players.map(item => item.id), now);
+        room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords });
         for (const item of room.players) item.ready = false;
         break;
       case 'configure': {
         if (room.game?.active) throw Error('라운드를 종료한 뒤 게임을 변경하세요.');
-        const settings = gameSettings(message.gameId, message.mode);
-        if (settings.gameId !== room.gameId || settings.mode !== room.mode) {
+        const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords);
+        if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
+            settings.technicalWords !== (room.technicalWords === true)) {
           Object.assign(room, settings, { game: null });
           for (const item of room.players) item.ready = false;
         }

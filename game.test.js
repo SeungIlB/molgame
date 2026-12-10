@@ -59,6 +59,38 @@ test('initial sound substitution preserves codas and applies only forward', () =
   assert.equal(continued.words.at(-1), '내일');
 });
 
+test('chemical names are opt-in, recognize registered spellings and share aliases', () => {
+  const basic = wordchain.start('friendly', ['a', 'b'], 0);
+  basic.words = ['물질'];
+  assert.throws(() => wordchain.submit(basic, 'a', 'word', '질산나트륨', 1), /사전에/);
+
+  const technical = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
+  technical.words = ['물질'];
+  assert.throws(() => wordchain.submit(technical, 'a', 'word', '질산화 나트륨', 1), /등록된/);
+  wordchain.submit(technical, 'a', 'word', '질산 나트륨', 1);
+  assert.equal(technical.words.at(-1), '질산나트륨');
+
+  const sodium = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
+  sodium.words = ['주소'];
+  wordchain.submit(sodium, 'a', 'word', '소듐', 1);
+  assert.deepEqual(wordchain.allowedInitials(sodium.words.at(-1)), ['듐']);
+  const alias = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
+  alias.words = ['소듐', '누나'];
+  assert.throws(() => wordchain.submit(alias, 'a', 'word', '나트륨', 1), /이미/);
+});
+
+test('registered chemical replies can keep a chain alive', t => {
+  const db = new DatabaseSync('words.sqlite', { readOnly: true });
+  t.after(() => db.close());
+  const used = db.prepare("SELECT word FROM words WHERE initial = '질'").all().map(row => row.word);
+  const game = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
+  game.words = [...used, '곡물'];
+  wordchain.submit(game, 'a', 'word', '물질', 1);
+  assert.equal(game.active, true);
+  wordchain.submit(game, 'b', 'word', '질산소듐', 2);
+  assert.equal(game.words.at(-1), '질산소듐');
+});
+
 test('room capacity, chat, host settings and reconnect', async t => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -104,9 +136,12 @@ test('room capacity, chat, host settings and reconnect', async t => {
   const guest = members[0].peer;
   guest.send({ type: 'configure', gameId: 'quiz' });
   await guest.find(message => message.type === 'error' && /방장/.test(message.message));
+  host.send({ type: 'configure', gameId: 'wordchain', mode: 'friendly', technicalWords: true });
+  await guest.find(message => message.gameId === 'wordchain' && message.technicalWords === true);
   host.send({ type: 'configure', gameId: 'hunmin', mode: 'timed' });
   const settings = await guest.find(message => message.gameId === 'hunmin');
   assert.equal(settings.mode, 'timed');
+  assert.equal(settings.technicalWords, false);
   assert.equal(settings.players.length, 8);
   assert.deepEqual(settings.chat, chat.chat);
   host.send({ type: 'start' });
