@@ -1,19 +1,23 @@
+import type { GameRules, RaceRound } from '../server-types.ts';
+import type { ScoreView } from '../shared/protocol.d.ts';
+
+type Question = { prompt: string; answer: string };
 const questionCount = 5;
 
-function leaders(game) {
+function leaders(game: RaceRound) {
   const highest = Math.max(...Object.values(game.scores));
   return game.order.filter(id => highest > 0 && game.scores[id] === highest);
 }
 
-function finish(game, winner = null) {
+function finish(game: RaceRound, winner: string | null = null) {
   game.active = false;
   game.deadline = null;
   game.winner = winner;
 }
 
-export function createRace(questions, duration, wrongAnswer) {
-  const question = game => questions[game.deck[game.round - 1]];
-  function next(game, now, player = null) {
+export function createRace(questions: Question[], duration: number, wrongAnswer: string) {
+  const question = (game: RaceRound) => questions[game.deck[game.round - 1]];
+  function next(game: RaceRound, now: number, player: string | null = null) {
     game.reveal = { number: game.round, answer: question(game).answer, player };
     if (player) game.scores[player]++;
     if (game.round === game.total) {
@@ -24,9 +28,18 @@ export function createRace(questions, duration, wrongAnswer) {
     game.deadline = now + duration;
   }
 
+  function view(game: RaceRound): ScoreView;
+  function view(game: null): null;
+  function view(game: RaceRound | null): ScoreView | null;
+  function view(game: RaceRound | null): ScoreView | null {
+    if (!game) return game;
+    const { deck: _deck, ...publicGame } = game;
+    return { ...publicGame, prompt: question(game).prompt };
+  }
+
   return {
     race: true,
-    start(_mode, ids, now) {
+    start(_mode, ids, now): RaceRound {
       const pool = questions.map((_, index) => index);
       const deck = Array.from({ length: questionCount }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       return { active: true, simultaneous: true, order: ids, words: [], deck,
@@ -34,7 +47,7 @@ export function createRace(questions, duration, wrongAnswer) {
         deadline: now + duration, reveal: null, winner: null };
     },
     tick(game, now) {
-      if (game?.active && now >= game.deadline) next(game, now);
+      if (game?.active && game.deadline !== null && now >= game.deadline) next(game, now);
     },
     leave(game, id) {
       if (!game?.active || !game.order.includes(id)) return;
@@ -45,16 +58,11 @@ export function createRace(questions, duration, wrongAnswer) {
     end: finish,
     submit(game, id, action, value, now, round) {
       if (!game?.active || !game.order.includes(id)) throw Error('진행 중인 라운드에 참가해야 합니다.');
-      if (round !== game.round || now >= game.deadline) throw Error('문제가 바뀌었습니다. 새 문제를 확인하세요.');
+      if (round !== game.round || game.deadline === null || now >= game.deadline) throw Error('문제가 바뀌었습니다. 새 문제를 확인하세요.');
       if (action !== 'word') throw Error('이 게임에서는 패스할 수 없습니다.');
       if (value.normalize('NFC') !== question(game).answer) throw Error(wrongAnswer);
       next(game, now, id);
     },
-    view(game) {
-      if (!game) return game;
-      const { deck, ...publicGame } = game;
-      return { ...publicGame, prompt: question(game).prompt };
-    },
-  };
+    view,
+  } satisfies GameRules<RaceRound, 'race'>;
 }
-

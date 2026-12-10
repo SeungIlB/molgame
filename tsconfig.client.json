@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "client",
+    "outDir": "public"
+  },
+  "include": ["client/**/*"]
+}

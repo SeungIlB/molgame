@@ -1,1 +1,10 @@
-{"outputDirectory":"public","functions":{"api/game.js":{"includeFiles":"*.sqlite","maxDuration":300}}}
+{
+  "outputDirectory": "public",
+  "functions": {
+    "api/game.ts": {
+      "includeFiles": "*.sqlite",
+      "maxDuration": 300
+    }
+  },
+  "buildCommand": "npm run build"
+}

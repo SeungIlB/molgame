@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hunmin } from './hunmin.js';
+import { hunmin } from './hunmin.ts';
 
 test('hunmin accepts matching dictionary words once and rotates turns', () => {
   const game = hunmin.start('friendly', ['a', 'b'], 0);
@@ -12,4 +12,3 @@ test('hunmin accepts matching dictionary words once and rotates turns', () => {
   hunmin.submit(game, 'b', 'word', '가슴', 2);
   assert.deepEqual(game.words, ['가수', '가슴']);
 });
-

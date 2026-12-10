@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { chemicalNames, chemicalsByInitial } from './games/chemical-names.js';
+import { chemicalNames, chemicalsByInitial } from './games/chemical-names.ts';
+import type { GameRules } from './server-types.ts';
+import type { TurnMode, TurnRound } from './shared/protocol.d.ts';
 
 const db = new DatabaseSync(fileURLToPath(new URL('./words.sqlite', import.meta.url)), { readOnly: true });
 const lookup = db.prepare('SELECT 1 FROM words WHERE word = ?');
@@ -16,8 +18,8 @@ const initialSound = new Map([
   ['라', '나'], ['래', '내'], ['로', '노'], ['뢰', '뇌'], ['루', '누'], ['르', '느'],
 ]);
 
-function allowedInitials(word) {
-  const last = word.at(-1);
+function allowedInitials(word: string): string[] {
+  const last = word.at(-1) ?? '';
   const code = last.charCodeAt(0);
   const coda = (code - 0xac00) % 28;
   const replacement = initialSound.get(String.fromCharCode(code - coda));
@@ -25,8 +27,8 @@ function allowedInitials(word) {
 }
 
 const initialCounts = new Map(db.prepare('SELECT initial, count(*) AS total FROM words GROUP BY initial')
-  .all().map(({ initial, total }) => [initial, total]));
-const starters = db.prepare('SELECT word FROM words ORDER BY frequency DESC, word').all()
+  .all().map(({ initial, total }) => [String(initial), Number(total)]));
+const starters = (db.prepare('SELECT word FROM words ORDER BY frequency DESC, word').all() as { word: string }[])
   .filter(({ word }) => {
     const initials = allowedInitials(word);
     const total = initials.reduce((sum, initial) => sum + (initialCounts.get(initial) ?? 0), 0);
@@ -34,18 +36,18 @@ const starters = db.prepare('SELECT word FROM words ORDER BY frequency DESC, wor
     return total - Number(initials.includes(word[0])) >= 3;
   }).slice(0, 500);
 
-export function finish(game, winner = null) {
+export function finish(game: TurnRound, winner: string | null = null) {
   game.active = false;
   game.deadline = null;
   game.winner = winner;
 }
 
-export function turnDeadline(mode, now, survivalSeconds = 15) {
+export function turnDeadline(mode: TurnMode, now: number, survivalSeconds = 15) {
   if (mode === 'survival') return now + survivalSeconds * 1000;
   return mode === 'timed' ? now + 30_000 : null;
 }
 
-export function advance(game, now, eliminate) {
+export function advance(game: TurnRound, now: number, eliminate: boolean) {
   if (eliminate) game.order.splice(game.turn, 1);
   else game.turn++;
   game.turn %= game.order.length || 1;
@@ -53,14 +55,14 @@ export function advance(game, now, eliminate) {
   game.deadline = turnDeadline(game.mode, now, game.survivalSeconds);
 }
 
-export function advanceAfterAnswer(game, now) {
+export function advanceAfterAnswer(game: TurnRound, now: number) {
   if (game.mode === 'survival') game.survivalSeconds = Math.max(5, (game.survivalSeconds ?? 15) - 1);
   advance(game, now, false);
 }
 
 export const wordchain = {
   allowedInitials,
-  start(mode, ids, now, { technicalWords = false } = {}) {
+  start(mode, ids, now, { technicalWords = false } = {}): TurnRound {
     if (!starters.length) throw Error('이어갈 수 있는 첫 제시어가 사전에 없습니다.');
     return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)].word],
       deadline: turnDeadline(mode, now), winner: null, technicalWords };
@@ -84,24 +86,24 @@ export const wordchain = {
     const normalized = value.normalize('NFC');
     const compact = normalized.replaceAll(' ', '');
     const aliases = game.technicalWords ? chemicalNames : null;
-    const specialist = game.technicalWords && (aliases.has(compact) || technicalLookup.get(compact));
+    const specialist = aliases && (aliases.has(compact) || technicalLookup.get(compact));
     const word = specialist ? compact : normalized;
     if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !lookup.get(word))) {
       throw Error(game.technicalWords ? '사전 명사 또는 등록된 전문용어를 입력하세요.' : '사전에 등록된 명사를 입력하세요.');
     }
-    const identity = name => aliases?.get(name) ?? name;
+    const identity = (name: string) => aliases?.get(name) ?? name;
     const used = new Set(game.words.map(identity));
     const key = identity(word);
     if (used.has(key)) throw Error('이미 사용한 단어입니다.');
-    const initials = allowedInitials(game.words.at(-1));
+    const initials = allowedInitials(game.words.at(-1) ?? '');
     if (!initials.includes(word[0])) throw Error(initials.join(' 또는 ') + '로 시작하는 단어를 입력하세요.');
     game.words.push(word);
     used.add(key);
     const hasContinuation = allowedInitials(word).some(initial =>
-      choices.all(initial).some(row => !used.has(identity(row.word))) ||
+      (choices.all(initial) as { word: string }[]).some(row => !used.has(identity(row.word))) ||
       (game.technicalWords && (
         chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name))) ||
-        technicalChoices.all(initial).some(row => !used.has(identity(row.word)))
+        (technicalChoices.all(initial) as { word: string }[]).some(row => !used.has(identity(row.word)))
       )));
     if (game.words.length >= 500 || !hasContinuation) {
       if (!hasContinuation) game.endingWord = word;
@@ -109,5 +111,4 @@ export const wordchain = {
     }
     advanceAfterAnswer(game, now);
   },
-};
-
+} satisfies GameRules<TurnRound, TurnMode>;

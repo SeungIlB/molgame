@@ -1,4 +1,4 @@
-import { createRace } from './race.js';
+import { createRace } from './race.ts';
 
 const clues = [
   ['껍질을 벗겨 먹는 노란 과일', '바나나'],

@@ -1,1 +1,25 @@
-{"name":"molgame","version":"1.0.0","private":true,"type":"module","engines":{"node":"24.x"},"scripts":{"start":"node local.js","play":"node public/molgame.mjs","test":"node --test"},"dependencies":{"ws":"^8.18.3","ioredis":"^5.8.2"}}
+{
+  "name": "molgame",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "npm run typecheck && tsc -p tsconfig.client.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node local.ts",
+    "play": "node client/molgame.mts",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ioredis": "^5.8.2",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.0.2"
+  }
+}

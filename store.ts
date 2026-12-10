@@ -1,4 +1,5 @@
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
+import type { Room } from './server-types.ts';
 
 const ttl = 3600;
 const namespace = 'molgame:room:';
@@ -10,29 +11,29 @@ redis.call('PUBLISH', KEYS[1], ARGV[2])
 return 1
 `;
 
-export function createStore(onUpdate) {
+export function createStore(onUpdate: (code: string, room: Room) => void) {
   const url = process.env.REDIS_URL || process.env.KV_URL;
-  const memory = new Map();
-  const redis = url && new Redis(url, { maxRetriesPerRequest: 2 });
-  const subscriber = redis && redis.duplicate();
+  const memory = new Map<string, { raw: string; expires: number }>();
+  const redis = url ? new Redis(url, { maxRetriesPerRequest: 2 }) : null;
+  const subscriber = redis?.duplicate();
   for (const connection of [redis, subscriber]) connection?.on('error', () => {});
   subscriber?.on('pmessage', (_pattern, key, value) => onUpdate(key.slice(namespace.length), JSON.parse(value)));
   const ready = subscriber ? subscriber.psubscribe(namespace + '*') : Promise.resolve();
   ready.catch(() => {});
-  const local = code => {
+  const local = (code: string) => {
     const item = memory.get(code);
-    return item?.expires > Date.now() ? item.raw : null;
+    return item && item.expires > Date.now() ? item.raw : null;
   };
   if (!redis) setInterval(() => {
     for (const code of memory.keys()) if (!local(code)) memory.delete(code);
   }, 60_000).unref();
-  return async function update(code, change) {
+  return async function update(code: string, change: (state: Room | null) => Room | null): Promise<Room | null> {
     if (process.env.VERCEL && !redis) throw Error('서버 저장소 설정을 확인해 주세요.');
     await ready;
     for (let i = 0; i < 24; i++) {
       const key = namespace + code;
       const raw = redis ? await redis.get(key) : local(code);
-      const state = raw ? JSON.parse(raw) : null;
+      const state: Room | null = raw ? JSON.parse(raw) : null;
       const next = change(state);
       if (!next) return state;
       next.version = (state?.version ?? 0) + 1;
@@ -48,4 +49,3 @@ export function createStore(onUpdate) {
     throw Error('동시 요청이 많습니다. 다시 시도하세요.');
   };
 }
-

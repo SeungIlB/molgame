@@ -1,4 +1,4 @@
-import { createPromptTurns } from './prompt-turns.js';
+import { createPromptTurns } from './prompt-turns.ts';
 
 const vocabulary = {
   과일: '사과 배 딸기 포도 수박 참외 자두 복숭아 살구 매실 감 귤 오렌지 레몬 라임 자몽 파인애플 멜론 망고 바나나 키위 블루베리 체리 석류 무화과 유자 코코넛 리치 구아바 모과 대추',
@@ -12,4 +12,3 @@ const prompts = new Map(Object.entries(vocabulary).map(([topic, words]) => [
   '주제 ' + topic, new Set(words.split(' ')),
 ]));
 export const topics = createPromptTurns(prompts, '이 주제의 등록 단어를 입력하세요.');
-

@@ -66,5 +66,7 @@ python tools/dictionary.py .dictionary-source words.sqlite
 
 [모두의 말뭉치](https://kli.korean.go.kr/boards/faqList.do)의 분석 JSON을 이용할 수 있는 경우, 생성 명령에 `--approved-corpus <폴더>`를 추가하면 일반명사 빈도를 시작 단어 우선순위에 반영합니다. 외부에 제공하는 데이터에 반영하려면 국립국어원의 결과물 공개 승인이 필요합니다.
 
-게임 규칙은 `wordchain.js`에 있고 방, 채팅, 전송은 `api/game.js`에서 관리합니다. 후속 게임은 같은 규칙 인터페이스를 구현하고 게임 목록과 방 생성 입력에 등록합니다.
+게임 규칙은 `wordchain.ts`와 `games/`에 있고, 방과 채팅 및 WebSocket 통신은 `api/game.ts`에서 관리합니다. 서버, 브라우저, 터미널은 `shared/protocol.d.ts`의 메시지 타입을 공유합니다.
+
+`npm.cmd run typecheck`로 타입을 검사하고, `npm.cmd test`로 테스트를 실행합니다. `npm.cmd run build`는 배포용 브라우저 및 터미널 파일을 생성합니다. Vercel 배포에도 같은 빌드 명령을 사용합니다.
 

@@ -3,8 +3,9 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import WebSocket from 'ws';
-import server from './api/game.js';
-import { wordchain } from './wordchain.js';
+import server from './api/game.ts';
+import { wordchain } from './wordchain.ts';
+import type { ClientMessage, ServerMessage } from './shared/protocol.d.ts';
 
 test('both modes, dictionary validation and timed elimination', () => {
   const game = wordchain.start('timed', ['a', 'b'], 0);
@@ -15,8 +16,9 @@ test('both modes, dictionary validation and timed elimination', () => {
   const first = game.words[0];
   const next = wordchain.allowedInitials(first)
     .map(initial => db.prepare('SELECT word FROM words WHERE initial = ? AND word <> ? LIMIT 1').get(initial, first))
-    .find(Boolean).word;
+    .find(Boolean)?.word;
   db.close();
+  assert.ok(typeof next === 'string');
   wordchain.submit(game, 'a', 'word', next, 1);
   assert.equal(game.words.at(-1), next);
   const timed = wordchain.start('timed', ['a', 'b'], 0);
@@ -37,7 +39,7 @@ test('starting words allow at least three unused responses', t => {
     random.mock.mockImplementation(() => (i + 0.5) / 500);
     const { words: [first] } = wordchain.start('friendly', ['a', 'b'], 0);
     const total = wordchain.allowedInitials(first)
-      .reduce((sum, initial) => sum + replies.get(initial, first).total, 0);
+      .reduce((sum, initial) => sum + Number(replies.get(initial, first)?.total), 0);
     assert.ok(total >= 3, first);
   }
 });
@@ -89,7 +91,7 @@ test('chemical names are opt-in, recognize registered spellings and share aliase
   const sodium = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
   sodium.words = ['주소'];
   wordchain.submit(sodium, 'a', 'word', '소듐', 1);
-  assert.deepEqual(wordchain.allowedInitials(sodium.words.at(-1)), ['듐']);
+  assert.deepEqual(wordchain.allowedInitials(sodium.words.at(-1) ?? ''), ['듐']);
   const alias = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
   alias.words = ['소듐', '누나'];
   assert.throws(() => wordchain.submit(alias, 'a', 'word', '나트륨', 1), /이미/);
@@ -98,7 +100,7 @@ test('chemical names are opt-in, recognize registered spellings and share aliase
 test('registered chemical replies can keep a chain alive', t => {
   const db = new DatabaseSync('words.sqlite', { readOnly: true });
   t.after(() => db.close());
-  const used = db.prepare("SELECT word FROM words WHERE initial = '질'").all().map(row => row.word);
+  const used = db.prepare("SELECT word FROM words WHERE initial = '질'").all().map(row => String(row.word));
   const game = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
   game.words = [...used, '곡물'];
   wordchain.submit(game, 'a', 'word', '물질', 1);
@@ -127,23 +129,29 @@ test('the specialist option accepts terms from multiple dictionary fields', () =
 test('room capacity, chat, host settings and reconnect', async t => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const clients = [];
+  const clients: WebSocket[] = [];
   t.after(async () => {
     for (const socket of clients) socket.terminate();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   });
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = 'ws://127.0.0.1:' + address.port + '/api/game';
   async function client() {
-    const socket = new WebSocket('ws://127.0.0.1:' + server.address().port + '/api/game');
+    const socket = new WebSocket(url);
     clients.push(socket);
-    const messages = [];
-    socket.on('message', raw => messages.push(JSON.parse(raw)));
+    const messages: ServerMessage[] = [];
+    socket.on('message', raw => messages.push(JSON.parse(raw.toString())));
     await once(socket, 'open');
     return {
       socket,
-      send: message => socket.send(JSON.stringify(message)),
-      async find(predicate) {
+      send: (message: ClientMessage) => socket.send(JSON.stringify(message)),
+      async find<Type extends ServerMessage['type']>(
+        type: Type, predicate: (message: Extract<ServerMessage, { type: Type }>) => boolean = () => true,
+      ) {
         for (let i = 0; i < 100; i++) {
-          const result = messages.find(predicate);
+          const result = messages.find((message): message is Extract<ServerMessage, { type: Type }> =>
+            message.type === type && predicate(message as Extract<ServerMessage, { type: Type }>));
           if (result) return result;
           await new Promise(resolve => setTimeout(resolve, 10));
         }
@@ -153,49 +161,49 @@ test('room capacity, chat, host settings and reconnect', async t => {
   }
   const host = await client();
   host.send({ type: 'create', name: '방장', mode: 'friendly' });
-  const { code } = await host.find(message => message.type === 'joined');
+  const { code } = await host.find('joined');
   const members = await Promise.all(Array.from({ length: 7 }, (_, i) => client().then(async peer => {
     peer.send({ type: 'join', name: '참가자' + i, code });
-    const session = await peer.find(message => message.type === 'joined');
+    const session = await peer.find('joined');
     return { peer, ...session };
   })));
-  await host.find(message => message.players?.length === 8);
+  await host.find('state', message => message.players.length === 8);
   const overflow = await client();
   overflow.send({ type: 'join', name: '추가', code });
-  assert.match((await overflow.find(message => message.type === 'error')).message, /가득/);
+  assert.match((await overflow.find('error')).message, /가득/);
   members[0].peer.send({ type: 'chat', value: '안녕하세요' });
-  const chat = await host.find(message => message.chat?.[0]?.value === '안녕하세요');
+  const chat = await host.find('state', message => message.chat[0]?.value === '안녕하세요');
   assert.ok(chat.players.every(player => !('token' in player)));
   const guest = members[0].peer;
   guest.send({ type: 'configure', gameId: 'quiz' });
-  await guest.find(message => message.type === 'error' && /방장/.test(message.message));
+  await guest.find('error', message => /방장/.test(message.message));
   host.send({ type: 'configure', gameId: 'wordchain', mode: 'friendly', technicalWords: true });
-  await guest.find(message => message.gameId === 'wordchain' && message.technicalWords === true);
+  await guest.find('state', message => message.gameId === 'wordchain' && message.technicalWords === true);
   host.send({ type: 'configure', gameId: 'hunmin', mode: 'timed' });
-  const settings = await guest.find(message => message.gameId === 'hunmin');
+  const settings = await guest.find('state', message => message.gameId === 'hunmin');
   assert.equal(settings.mode, 'timed');
   assert.equal(settings.technicalWords, false);
   assert.equal(settings.players.length, 8);
   assert.deepEqual(settings.chat, chat.chat);
   host.send({ type: 'start' });
-  await host.find(message => message.type === 'error' && /모든 참가자/.test(message.message));
+  await host.find('error', message => /모든 참가자/.test(message.message));
   guest.send({ type: 'ready', ready: true });
-  const ready = await host.find(message => message.players?.find(player => player.id === members[0].id)?.ready === true);
+  const ready = await host.find('state', message => message.players.find(player => player.id === members[0].id)?.ready === true);
   guest.send({ type: 'ready', ready: false });
-  await host.find(message => message.version > ready.version && message.players?.every(player => !player.ready));
+  await host.find('state', message => message.version > ready.version && message.players.every(player => !player.ready));
   for (const { peer } of members) peer.send({ type: 'ready', ready: true });
-  await host.find(message => message.players?.filter(player => player.ready).length === 7);
+  await host.find('state', message => message.players.filter(player => player.ready).length === 7);
   host.send({ type: 'start' });
-  const active = await guest.find(message => message.gameId === 'hunmin' && message.game?.active);
+  const active = await guest.find('state', message => message.gameId === 'hunmin' && message.game?.active === true);
   assert.ok(active.players.every(player => !player.ready));
   host.send({ type: 'configure', gameId: 'quiz' });
-  await host.find(message => message.type === 'error' && /종료/.test(message.message));
+  await host.find('error', message => /종료/.test(message.message));
   host.send({ type: 'end' });
-  await guest.find(message => message.gameId === 'hunmin' && message.game?.active === false);
+  await guest.find('state', message => message.gameId === 'hunmin' && message.game?.active === false);
   guest.send({ type: 'ready', ready: true });
-  await host.find(message => message.game?.active === false && message.players?.find(player => player.id === members[0].id)?.ready === true);
+  await host.find('state', message => message.game?.active === false && message.players.find(player => player.id === members[0].id)?.ready === true);
   host.send({ type: 'configure', gameId: 'quiz' });
-  const switched = await guest.find(message => message.gameId === 'quiz');
+  const switched = await guest.find('state', message => message.gameId === 'quiz');
   assert.equal(switched.mode, 'race');
   assert.equal(switched.game, null);
   assert.ok(switched.players.every(player => !player.ready));
@@ -203,6 +211,5 @@ test('room capacity, chat, host settings and reconnect', async t => {
   members[0].peer.socket.close();
   const replacement = await client();
   replacement.send({ type: 'join', name: '참가자0', code, token: members[0].token });
-  assert.equal((await replacement.find(message => message.type === 'joined')).id, members[0].id);
+  assert.equal((await replacement.find('joined')).id, members[0].id);
 });
-

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { quiz } from './quiz.js';
+import { quiz } from './quiz.ts';
 
 test('quiz publishes a clue without exposing its answer until solved', () => {
   const game = quiz.start('race', ['a', 'b'], 0);
@@ -13,4 +13,3 @@ test('quiz publishes a clue without exposing its answer until solved', () => {
   quiz.submit(game, 'b', 'word', '바나나', 2, 1);
   assert.deepEqual(quiz.view(game).reveal, { number: 1, answer: '바나나', player: 'b' });
 });
-

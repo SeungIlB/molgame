@@ -1,4 +1,4 @@
-import { createRace } from './race.js';
+import { createRace } from './race.ts';
 
 const sentences = [
   '종이컵에 물을 따라 창가에 놓았습니다.',
@@ -14,4 +14,3 @@ const sentences = [
 ];
 export const typing = createRace(sentences.map(answer => ({ prompt: answer, answer })), 30_000,
   '띄어쓰기와 문장 부호까지 문장 그대로 입력하세요.');
-

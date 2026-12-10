@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { topics } from './topics.js';
+import { topics } from './topics.ts';
 
 test('topic answers are category-specific, unique and independent of word endings', () => {
   const game = topics.start('timed', ['a', 'b'], 100);
@@ -32,4 +32,3 @@ test('survival shortens successful turns to a five-second floor and eliminates o
   topics.submit(game, 'b', 'pass', '', deadline + 1);
   assert.equal(game.winner, 'c');
 });
-
