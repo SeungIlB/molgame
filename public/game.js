@@ -20,6 +20,8 @@ let activeTab = 'room';
 let unread = 0;
 let tickCount = 0;
 let settingsKey = '';
+const gameWindowName = 'molgame-play';
+let gameWindow;
 
 function readResume() {
   const matchesRoom = saved => !!invite && saved?.code === invite && /^[A-F0-9]{12}$/.test(saved.code) &&
@@ -263,6 +265,17 @@ $('lobbyForm').onsubmit = event => {
   request = { type, name, code, gameId: gameType.value, mode: $('mode').value };
   connect();
 };
+const openWindow = $('openWindow');
+if (window.name !== gameWindowName) {
+  openWindow.hidden = false;
+  openWindow.onclick = () => {
+    if (!gameWindow || gameWindow.closed) {
+      gameWindow = window.open(location.href, gameWindowName, 'popup,width=1100,height=760');
+    }
+    if (gameWindow) gameWindow.focus();
+    else $('notice').textContent = '브라우저에서 새 창을 차단했습니다. 이 탭에서도 플레이할 수 있습니다.';
+  };
+}
 $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');

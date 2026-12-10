@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08090a">
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=room-resume-2"></script>
+<script type="module" src="/game.js?v=window"></script>
 </head>
 <body>
 <header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
@@ -33,6 +35,7 @@
 </select>
 <button id="create" type="submit">방 만들기</button>
 </form>
+<button id="openWindow" type="button" hidden>새 창에서 열기</button>
 <p id="notice" role="status"></p>
 </section>
 <section class="shell" id="shell" hidden aria-label="게임 방">

@@ -1,5 +1,5 @@
 :root {
-  color-scheme: dark;
+  color-scheme: only dark;
   font: 14px/1.5 Consolas, 'Malgun Gothic', monospace;
   color: #d5d7da;
   background: #08090a;
@@ -98,6 +98,7 @@ button.primary:disabled { color: #858991; }
 #lobby { max-width: 690px; padding: var(--gutter); }
 #lobby h1 { color: var(--accent); }
 #lobby form { margin-top: 14px; }
+#openWindow { margin-top: 12px; }
 #lobby input { width: min(160px, 100%); }
 #notice { margin-top: 9px; color: var(--message-error); }
 .prompt, .current { color: var(--accent); }
