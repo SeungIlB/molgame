@@ -5,6 +5,9 @@ import { chemicalNames, chemicalsByInitial } from './games/chemical-names.js';
 const db = new DatabaseSync(fileURLToPath(new URL('./words.sqlite', import.meta.url)), { readOnly: true });
 const lookup = db.prepare('SELECT 1 FROM words WHERE word = ?');
 const choices = db.prepare('SELECT word FROM words WHERE initial = ?');
+const technicalDb = new DatabaseSync(fileURLToPath(new URL('./technical-words.sqlite', import.meta.url)), { readOnly: true });
+const technicalLookup = technicalDb.prepare('SELECT 1 FROM words WHERE word = ?');
+const technicalChoices = technicalDb.prepare('SELECT word FROM words WHERE initial = ?');
 
 // Apply the initial-sound substitutions to the open syllable, keeping its coda.
 const initialSound = new Map([
@@ -81,8 +84,9 @@ export const wordchain = {
     const normalized = value.normalize('NFC');
     const compact = normalized.replaceAll(' ', '');
     const aliases = game.technicalWords ? chemicalNames : null;
-    const word = aliases?.has(compact) ? compact : normalized;
-    if (!/^[가-힣]{2,20}$/u.test(word) || (!aliases?.has(word) && !lookup.get(word))) {
+    const specialist = game.technicalWords && (aliases.has(compact) || technicalLookup.get(compact));
+    const word = specialist ? compact : normalized;
+    if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !lookup.get(word))) {
       throw Error(game.technicalWords ? '사전 명사 또는 등록된 전문용어를 입력하세요.' : '사전에 등록된 명사를 입력하세요.');
     }
     const identity = name => aliases?.get(name) ?? name;
@@ -95,7 +99,10 @@ export const wordchain = {
     used.add(key);
     const hasContinuation = allowedInitials(word).some(initial =>
       choices.all(initial).some(row => !used.has(identity(row.word))) ||
-      (game.technicalWords && chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name)))));
+      (game.technicalWords && (
+        chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name))) ||
+        technicalChoices.all(initial).some(row => !used.has(identity(row.word)))
+      )));
     if (game.words.length >= 500 || !hasContinuation) {
       return finish(game, game.mode !== 'friendly' ? id : null);
     }

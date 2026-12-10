@@ -46,6 +46,8 @@ npm.cmd run play -- ws://127.0.0.1:3000 join "바다" <초대코드>
 
 등록된 전문용어는 띄어쓰기 유무와 관계없이 입력할 수 있으며, `소듐`과 `나트륨`처럼 같은 물질의 다른 이름은 라운드당 한 번만 사용할 수 있습니다. 다음 글자는 실제로 낸 표기의 마지막 글자를 따릅니다.
 
+전문용어 옵션에는 국립국어원 **표준국어대사전**의 수학, 물리, 의학, 정보·통신, 법률, 음악 등 전문 분야가 표시된 명사와 구도 포함됩니다. 인명·지명·책명·일반 고유명은 제외했습니다. `technical-words.sqlite`는 표제어만 정규화해 담은 자료이며 [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/)을 적용합니다. 원본은 [표준국어대사전 XML 미러](https://github.com/spellcheck-ko/korean-dict-nikl-stdict)의 커밋 `3bac283568a6a2ef5e2645a752fd011de56893a2`이며, `python tools/technical_words.py <XML 폴더> technical-words.sqlite`로 재생성할 수 있습니다.
+
 ## 배포
 
 Vercel에서 이 저장소를 가져오고 Node.js 24와 Fluid Compute를 사용합니다. Redis 통합에서 TLS 연결 문자열을 받아 프로젝트 환경 변수 `REDIS_URL`에 등록합니다. 배포 후 CLI에 `wss://<프로젝트주소>/api/game`을 전달합니다. 로컬 서버는 기본적으로 루프백과 메모리 저장소를 사용합니다.

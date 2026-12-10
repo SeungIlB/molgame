@@ -91,6 +91,23 @@ test('registered chemical replies can keep a chain alive', t => {
   assert.equal(game.words.at(-1), '질산소듐');
 });
 
+test('the specialist option accepts terms from multiple dictionary fields', () => {
+  for (const [previous, term, normalized] of [
+    ['신경', '경제 성장률', '경제성장률'],
+    ['대미', '미분 방정식', '미분방정식'],
+    ['자동', '동맥 경화증', '동맥경화증'],
+    ['조상', '상대성 이론', '상대성이론'],
+  ]) {
+    const base = wordchain.start('friendly', ['a', 'b'], 0);
+    base.words = [previous];
+    assert.throws(() => wordchain.submit(base, 'a', 'word', normalized, 1), /사전에/);
+    const game = wordchain.start('friendly', ['a', 'b'], 0, { technicalWords: true });
+    game.words = [previous];
+    wordchain.submit(game, 'a', 'word', term, 1);
+    assert.equal(game.words.at(-1), normalized);
+  }
+});
+
 test('room capacity, chat, host settings and reconnect', async t => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
