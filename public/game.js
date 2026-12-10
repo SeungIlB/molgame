@@ -22,11 +22,13 @@ let tickCount = 0;
 let settingsKey = '';
 
 function readResume() {
-  if (!invite) return null;
+  const matchesRoom = saved => !!invite && saved?.code === invite && /^[A-F0-9]{12}$/.test(saved.code) &&
+    typeof saved.name === 'string' && typeof saved.token === 'string' && /^[a-f0-9]{64}$/.test(saved.token);
+  const entry = history.state?.molgameSession;
+  if (matchesRoom(entry)) return entry;
   try {
     const saved = JSON.parse(sessionStorage.getItem(resumeKey));
-    if (saved?.code === invite && /^[A-F0-9]{12}$/.test(saved.code) &&
-        typeof saved.name === 'string' && /^[a-f0-9]{64}$/.test(saved.token)) return saved;
+    if (matchesRoom(saved)) return saved;
   } catch {
     // Tab storage can be unavailable in some browser configurations.
   }
@@ -34,6 +36,13 @@ function readResume() {
 }
 
 function writeResume(record) {
+  const url = new URL(location.href);
+  if (record) url.searchParams.set('room', record.code);
+  try {
+    history.replaceState(record ? { molgameSession: record } : null, '', url);
+  } catch {
+    // A tab-storage copy can still be available when history writes are blocked.
+  }
   try {
     if (record) sessionStorage.setItem(resumeKey, JSON.stringify(record));
     else sessionStorage.removeItem(resumeKey);
@@ -122,9 +131,6 @@ function connect() {
       lobby.hidden = true;
       shell.hidden = false;
       $('roomCode').textContent = session.code;
-      const url = new URL(location.href);
-      url.searchParams.set('room', session.code);
-      history.replaceState(null, '', url);
       for (const id of ['gameLog', 'chatLog', 'systemLog']) $(id).replaceChildren();
       lastChat = 0;
       lastGame = lastRoster = '';
