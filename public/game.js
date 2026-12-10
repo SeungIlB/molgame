@@ -130,7 +130,7 @@ function render(message) {
   $('roomSettings').hidden = host !== session.id;
   updateRoomSettings();
   const current = game?.active && !game.simultaneous ? game.order[game.turn] : null;
-  const roster = JSON.stringify([players, host, current]);
+  const roster = JSON.stringify([players, host, current, !!game?.active]);
   if (roster !== lastRoster) {
     if (lastRoster) {
       const [previous] = JSON.parse(lastRoster);
@@ -140,7 +140,7 @@ function render(message) {
     lastRoster = roster;
     $('players').replaceChildren(...players.map(player => {
       const item = document.createElement('li');
-      item.textContent = player.name + (player.id === host ? ' · 방장' : '');
+      item.textContent = player.name + (player.id === host ? ' · 방장' : game?.active ? '' : player.ready ? ' · 준비' : ' · 대기');
       if (player.id === current) item.className = 'current';
       return item;
     }));
@@ -171,8 +171,15 @@ function render(message) {
   }
   const myTurn = current === session.id;
   const canAnswer = myTurn || (game?.active && game.simultaneous && game.order.includes(session.id));
-  $('start').hidden = $('end').hidden = host !== session.id;
-  $('start').disabled = count < 2 || !!game?.active;
+  const isHost = host === session.id;
+  const guestsReady = players.filter(player => player.id !== host && player.ready).length;
+  const ready = players.find(player => player.id === session.id)?.ready === true;
+  $('start').hidden = $('end').hidden = !isHost;
+  $('start').disabled = count < 2 || !!game?.active || guestsReady !== count - 1;
+  $('ready').hidden = isHost || !!game?.active;
+  $('ready').textContent = ready ? '준비 취소' : '준비';
+  $('ready').setAttribute('aria-pressed', ready);
+  $('readyStatus').textContent = game?.active ? '' : '준비 ' + guestsReady + '/' + Math.max(0, count - 1);
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
   $('pass').hidden = mode === 'race';
@@ -225,6 +232,10 @@ $('chatForm').onsubmit = event => {
   if (field.value.trim() && send('chat', { value: field.value })) field.value = '';
 };
 for (const id of ['start', 'pass', 'end']) $(id).onclick = () => action(id);
+$('ready').onclick = () => {
+  const player = state?.players.find(player => player.id === session?.id);
+  if (player) action('ready', { ready: !player.ready });
+};
 roomGameType.onchange = updateRoomSettings;
 $('roomSettings').onsubmit = event => {
   event.preventDefault();

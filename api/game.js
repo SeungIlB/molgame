@@ -27,7 +27,7 @@ function snapshot(ws, state) {
   const initials = game?.active && rules.allowedInitials?.(game.words.at(-1));
   const view = rules.view ? rules.view(game) : game;
   send(ws, { type: 'state', ...rest, game: initials ? { ...view, initials } : view,
-    players: players.map(({ id, name }) => ({ id, name })) });
+    players: players.map(({ id, name, ready }) => ({ id, name, ready: ready === true })) });
 }
 const update = createStore((code, state) => {
   for (const ws of rooms.get(code) ?? []) snapshot(ws, state);
@@ -121,15 +121,25 @@ async function dispatch(ws, message) {
         room.chat.push({ id: ++room.chatId, name: player.name, value });
         room.chat = room.chat.slice(-30);
         break;
+      case 'ready':
+        if (player.id === room.host || room.game?.active) throw Error('대기 중인 참가자만 준비 상태를 변경할 수 있습니다.');
+        if (typeof message.ready !== 'boolean') throw Error('준비 상태를 확인해 주세요.');
+        player.ready = message.ready;
+        break;
       case 'start':
         if (room.game?.active || room.players.length < 2) throw Error('대기 중인 참가자가 두 명 이상 필요합니다.');
+        if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
+          throw Error('모든 참가자가 준비해야 게임을 시작할 수 있습니다.');
+        }
         room.game = rules.start(room.mode, room.players.map(item => item.id), now);
+        for (const item of room.players) item.ready = false;
         break;
       case 'configure': {
         if (room.game?.active) throw Error('라운드를 종료한 뒤 게임을 변경하세요.');
         const settings = gameSettings(message.gameId, message.mode);
         if (settings.gameId !== room.gameId || settings.mode !== room.mode) {
           Object.assign(room, settings, { game: null });
+          for (const item of room.players) item.ready = false;
         }
         break;
       }

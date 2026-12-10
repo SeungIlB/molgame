@@ -24,6 +24,7 @@ let retrySince;
 let timer;
 let failures = 0;
 let round;
+let ready = false;
 const print = text => {
   if (process.stdout.isTTY) process.stdout.write('\r\x1b[2K');
   console.log(text);
@@ -79,6 +80,7 @@ function connect() {
     if (message.type !== 'state') return;
     const { players, game, chat, host } = message;
     round = game?.round;
+    ready = players.find(player => player.id === session.id)?.ready === true;
     for (const item of chat) {
       if (item.id > lastChat) print(`[채팅] ${item.name}  ${item.value}`);
     }
@@ -87,7 +89,7 @@ function connect() {
     if (summary === lastGame) return;
     lastGame = summary;
     const playerName = id => players.find(player => player.id === id)?.name ?? '퇴장한 참가자';
-    print(`참가 ${players.length}/8  ${players.map(player => player.name + (player.id === host ? ' (방장)' : '')).join(', ')}`);
+    print(`참가 ${players.length}/8  ${players.map(player => player.name + (player.id === host ? ' (방장)' : game?.active ? '' : player.ready ? ' (준비)' : ' (대기)')).join(', ')}`);
     if (game?.active) {
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
       const word = game.words.at(-1);
@@ -105,7 +107,7 @@ rl.on('close', () => {
 });
 rl.on('line', line => {
   const value = line.trim();
-  if (value === '/help') print('/start  /pass  /end  /chat 메시지  /quit  또는 단어 입력');
+  if (value === '/help') print('/ready  /start  /pass  /end  /chat 메시지  /quit  또는 단어 입력');
   else if (value === '/quit') {
     quitting = true;
     send({ type: 'quit' });
@@ -113,6 +115,7 @@ rl.on('line', line => {
   } else if (!value) return;
   else if (ws.readyState !== WebSocket.OPEN || !session || retrySince) print('연결을 기다려 주세요.');
   else if (value.startsWith('/chat ')) send({ type: 'chat', value: value.slice(6) });
+  else if (value === '/ready') send({ type: 'ready', ready: !ready });
   else if (['/start', '/pass', '/end'].includes(value)) send({ type: value.slice(1) });
   else if (value.startsWith('/')) print('명령 목록은 /help를 입력하세요.');
   else send({ type: 'word', value, round });
