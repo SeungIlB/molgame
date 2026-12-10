@@ -25,6 +25,23 @@ test('both modes, dictionary validation and timed elimination', () => {
   assert.equal(friendly.deadline, null);
 });
 
+test('initial sound substitution preserves codas and applies only forward', () => {
+  assert.deepEqual(wordchain.allowedInitials('괴력'), ['력', '역']);
+  assert.deepEqual(wordchain.allowedInitials('남녀'), ['녀', '여']);
+  assert.deepEqual(wordchain.allowedInitials('미래'), ['래', '내']);
+  assert.deepEqual(wordchain.allowedInitials('기차역'), ['역']);
+  const game = wordchain.start('friendly', ['a', 'b'], 0);
+  game.words = ['괴력'];
+  wordchain.submit(game, 'a', 'word', '역사', 1);
+  assert.equal(game.words.at(-1), '역사');
+  const continued = wordchain.start('friendly', ['a', 'b'], 0);
+  continued.words = ['국가'];
+  wordchain.submit(continued, 'a', 'word', '가래', 1);
+  assert.equal(continued.active, true);
+  wordchain.submit(continued, 'b', 'word', '내일', 2);
+  assert.equal(continued.words.at(-1), '내일');
+});
+
 test('eight seats, over-capacity refusal, chat broadcast and reconnect', async t => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

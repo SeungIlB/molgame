@@ -18,8 +18,10 @@ const send = (ws, message) => {
 function snapshot(ws, state) {
   if (ws.version >= state.version) return;
   ws.version = state.version;
-  const { players, ...rest } = state;
-  send(ws, { type: 'state', ...rest, players: players.map(({ id, name }) => ({ id, name })) });
+  const { players, game, ...rest } = state;
+  const initials = game?.active && games[state.gameId].allowedInitials?.(game.words.at(-1));
+  send(ws, { type: 'state', ...rest, game: initials ? { ...game, initials } : game,
+    players: players.map(({ id, name }) => ({ id, name })) });
 }
 const update = createStore((code, state) => {
   for (const ws of rooms.get(code) ?? []) snapshot(ws, state);

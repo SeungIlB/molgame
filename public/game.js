@@ -148,7 +148,7 @@ function render(message) {
   $('pass').disabled = !myTurn;
   $('submitWord').disabled = !myTurn;
   $('turn').textContent = game?.active ? (myTurn ? '내 차례' : name(game.order[game.turn]) + '님 차례') : '라운드 대기 중';
-  $('hint').textContent = game?.active ? '마지막 단어 ' + game.words.at(-1) + ' · 시작 글자 ' + game.words.at(-1).at(-1) : '방장이 게임을 시작하면 첫 단어가 표시됩니다.';
+  $('hint').textContent = game?.active ? '마지막 단어 ' + game.words.at(-1) + ' · 시작 글자 ' + (game.initials ?? [game.words.at(-1).at(-1)]).join(' / ') : '방장이 게임을 시작하면 첫 단어가 표시됩니다.';
   countdown();
 }
 function countdown() {

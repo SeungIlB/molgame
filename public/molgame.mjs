@@ -89,7 +89,8 @@ function connect() {
     if (game?.active) {
       const word = game.words.at(-1);
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
-      print(`${word} → [${word.at(-1)}]  ${playerName(game.order[game.turn])} 차례${time}`);
+      const initials = (game.initials ?? [word.at(-1)]).join(' / ');
+      print(`${word} → [${initials}]  ${playerName(game.order[game.turn])} 차례${time}`);
     } else if (game) print(game.winner ? `승리  ${playerName(game.winner)}` : '라운드 종료');
   });
 }
