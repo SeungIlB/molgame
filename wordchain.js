@@ -30,13 +30,13 @@ const starters = db.prepare('SELECT word FROM words ORDER BY frequency DESC, wor
     return total - Number(initials.includes(word[0])) >= 3;
   }).slice(0, 500);
 
-function finish(game, winner = null) {
+export function finish(game, winner = null) {
   game.active = false;
   game.deadline = null;
   game.winner = winner;
 }
 
-function advance(game, now, eliminate) {
+export function advance(game, now, eliminate) {
   if (eliminate) game.order.splice(game.turn, 1);
   else game.turn++;
   game.turn %= game.order.length || 1;
