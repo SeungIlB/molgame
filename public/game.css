@@ -9,8 +9,8 @@
   --muted: #a0a3ab;
   --accent: #8ab9f1;
   --message-chat: #fff;
-  --message-system: #76db8e;
-  --message-error: #ff8181;
+  --message-system: #00FF00;
+  --message-error: #FF0000;
   --gutter: clamp(12px, 2.2vw, 20px);
 }
 * { box-sizing: border-box; }
