@@ -36,12 +36,18 @@
 <p id="notice" role="status"></p>
 </section>
 <section class="shell" id="shell" hidden aria-label="게임 방">
-<aside>
+<aside class="room-sidebar">
+<div class="room-invite">
 <h2>초대 코드</h2><p id="roomCode" class="room-code"></p>
+<div class="room-links">
 <button id="copy" type="button">초대 링크 복사</button>
-<h2 style="margin-top:24px">참가자 <span id="playerCount" class="muted"></span></h2>
-<ul id="players"></ul>
 <button id="leave" type="button">방 나가기</button>
+</div>
+</div>
+<div class="room-roster">
+<h2>참가자 <span id="playerCount" class="muted"></span></h2>
+<ul id="players"></ul>
+</div>
 </aside>
 <article>
 <div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p></div>
