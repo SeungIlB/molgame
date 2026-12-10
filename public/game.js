@@ -20,19 +20,25 @@ let unread = 0;
 let tickCount = 0;
 let settingsKey = '';
 
-function append(id, value, tone) {
+function append(id, value, tone, submitted = '') {
   const log = $(id);
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const line = document.createElement('p');
   line.className = 'message-' + tone;
   line.textContent = value;
+  if (submitted) {
+    const answer = document.createElement('span');
+    answer.className = 'message-chat';
+    answer.textContent = submitted;
+    line.append(answer);
+  }
   log.append(line);
   if (log.children.length > 100) log.firstElementChild.remove();
   if (nearBottom || log.scrollHeight <= log.clientHeight + 50) log.scrollTop = log.scrollHeight;
 }
-function system(text, tone = 'system') {
-  append('gameLog', '› ' + text, tone);
-  append('systemLog', text, tone);
+function system(text, tone = 'system', submitted = '') {
+  append('gameLog', '› ' + text, tone, submitted);
+  append('systemLog', text, tone, submitted);
 }
 function send(type, extra = {}) {
   if (socket?.readyState !== WebSocket.OPEN || (session && reconnectSince)) return false;
@@ -160,11 +166,11 @@ function render(message) {
     if (game) {
       if (game.active && !lastGameState?.active) system('라운드 시작 · ' + (game.prompt ?? game.words[0]));
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
-        for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ' + word, 'system');
+        for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ', 'system', word);
       }
       if (game.reveal && game.reveal.number !== lastGameState?.reveal?.number) {
-        system('정답 · ' + game.reveal.answer + (game.reveal.player ? ' · ' + name(game.reveal.player) : ' · 시간 초과'),
-          game.reveal.player ? 'system' : 'error');
+        if (game.reveal.player) system(name(game.reveal.player) + '님 정답 · ', 'system', game.reveal.answer);
+        else system('정답 · ' + game.reveal.answer + ' · 시간 초과', 'error');
       }
       if (game.active && current) system(name(current) + '님 차례');
       else if (game.active && game.round !== lastGameState?.round && lastGameState?.active) system('다음 문제 · ' + game.prompt);
