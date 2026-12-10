@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const lobby = $('lobby');
 const shell = $('shell');
 const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
+const resumeKey = 'molgame:room-session';
 const roomInput = $('code');
 const gameType = $('gameType');
 gameType.onchange = () => { $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true'; };
@@ -19,6 +20,27 @@ let activeTab = 'room';
 let unread = 0;
 let tickCount = 0;
 let settingsKey = '';
+
+function readResume() {
+  if (!invite) return null;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(resumeKey));
+    if (saved?.code === invite && /^[A-F0-9]{12}$/.test(saved.code) &&
+        typeof saved.name === 'string' && /^[a-f0-9]{64}$/.test(saved.token)) return saved;
+  } catch {
+    // Tab storage can be unavailable in some browser configurations.
+  }
+  return null;
+}
+
+function writeResume(record) {
+  try {
+    if (record) sessionStorage.setItem(resumeKey, JSON.stringify(record));
+    else sessionStorage.removeItem(resumeKey);
+  } catch {
+    // An open connection can still work without tab storage.
+  }
+}
 
 function append(id, value, tone, submitted = '') {
   const log = $(id);
@@ -50,6 +72,7 @@ function action(type, extra) {
 }
 function disconnect(text) {
   clearTimeout(retry);
+  if (session || request?.token) writeResume(null);
   request = session = state = null;
   reconnectSince = undefined;
   const old = socket;
@@ -70,10 +93,11 @@ function connect() {
     const body = session ? { type: 'join', name: request.name, code: session.code, token: session.token } : request;
     ws.send(JSON.stringify(body));
   };
-  ws.onclose = () => {
+  ws.onclose = ({ code }) => {
     clearTimeout(handshake);
     if (socket !== ws) return;
-    if (!session) return disconnect('서버 연결을 열 수 없습니다.');
+    if (code === 4001) return disconnect('다른 탭에서 이 참가자로 연결했습니다.');
+    if (!session && !request?.token) return disconnect('서버 연결을 열 수 없습니다.');
     reconnectSince ??= Date.now();
     if (Date.now() - reconnectSince >= 55_000) return disconnect('연결이 종료되었습니다. 다시 참가해 주세요.');
     $('status').textContent = '재연결 중';
@@ -91,6 +115,7 @@ function connect() {
       clearTimeout(handshake);
       const first = !session;
       session = message;
+      writeResume({ code: session.code, token: session.token, name: request.name });
       reconnectSince = undefined;
       $('status').textContent = '연결됨';
       if (!first) return;
@@ -107,7 +132,7 @@ function connect() {
       settingsKey = '';
       unread = 0;
       selectTab('room');
-      system(request.name + '님이 방에 들어왔습니다.');
+      system(request.token ? request.name + '님이 방에 다시 연결했습니다.' : request.name + '님이 방에 들어왔습니다.');
       $('word').focus();
       return;
     }
@@ -285,4 +310,13 @@ $('chatTabs').onkeydown = event => {
   selectTab(activeTab === 'room' ? 'system' : 'room');
   $(activeTab === 'room' ? 'roomTab' : 'systemTab').focus();
 };
+
+const saved = readResume();
+if (saved) {
+  $('name').value = saved.name;
+  $('status').textContent = '재연결 중';
+  lobby.hidden = true;
+  request = { type: 'join', ...saved };
+  connect();
+}
 
