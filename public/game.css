@@ -6,6 +6,9 @@
   --line: #383a3e;
   --muted: #a0a3ab;
   --accent: #8ab9f1;
+  --message-chat: #fff;
+  --message-system: #76db8e;
+  --message-error: #ff8181;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -92,8 +95,11 @@ button.primary:disabled { color: #858991; }
 #lobby h1 { color: var(--accent); }
 #lobby form { margin-top: 14px; }
 #lobby input { width: min(160px, 100%); }
-#notice { margin-top: 9px; color: #f1a999; }
+#notice { margin-top: 9px; color: var(--message-error); }
 .prompt, .current { color: var(--accent); }
+.message-chat { color: var(--message-chat); }
+.message-system { color: var(--message-system); }
+.message-error { color: var(--message-error); }
 [hidden] { display: none !important; }
 @media (max-width: 850px) {
   .shell { grid-template-columns: 150px minmax(0, 1fr); }

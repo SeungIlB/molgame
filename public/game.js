@@ -20,18 +20,19 @@ let unread = 0;
 let tickCount = 0;
 let settingsKey = '';
 
-function append(id, value) {
+function append(id, value, tone) {
   const log = $(id);
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const line = document.createElement('p');
+  line.className = 'message-' + tone;
   line.textContent = value;
   log.append(line);
   if (log.children.length > 100) log.firstElementChild.remove();
   if (nearBottom || log.scrollHeight <= log.clientHeight + 50) log.scrollTop = log.scrollHeight;
 }
-function system(text) {
-  append('gameLog', '› ' + text);
-  append('systemLog', text);
+function system(text, tone = 'system') {
+  append('gameLog', '› ' + text, tone);
+  append('systemLog', text, tone);
 }
 function send(type, extra = {}) {
   if (socket?.readyState !== WebSocket.OPEN || (session && reconnectSince)) return false;
@@ -39,7 +40,7 @@ function send(type, extra = {}) {
   return true;
 }
 function action(type, extra) {
-  if (!send(type, extra)) system('연결을 복구하는 중입니다.');
+  if (!send(type, extra)) system('연결을 복구하는 중입니다.', 'error');
 }
 function disconnect(text) {
   clearTimeout(retry);
@@ -77,7 +78,7 @@ function connect() {
     const message = JSON.parse(event.data);
     if (message.type === 'error') {
       if (!session || reconnectSince) disconnect(message.message);
-      else system(message.message);
+      else system(message.message, 'error');
       return;
     }
     if (message.type === 'joined') {
@@ -148,7 +149,7 @@ function render(message) {
   }
   for (const item of chat) {
     if (item.id <= lastChat) continue;
-    append('chatLog', item.name + '  ' + item.value);
+    append('chatLog', item.name + '  ' + item.value, 'chat');
     if (activeTab !== 'room') unread++;
   }
   lastChat = chat.at(-1)?.id ?? lastChat;
@@ -159,10 +160,11 @@ function render(message) {
     if (game) {
       if (game.active && !lastGameState?.active) system('라운드 시작 · ' + (game.prompt ?? game.words[0]));
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
-        for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ' + word);
+        for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ' + word, 'system');
       }
       if (game.reveal && game.reveal.number !== lastGameState?.reveal?.number) {
-        system('정답 · ' + game.reveal.answer + (game.reveal.player ? ' · ' + name(game.reveal.player) : ' · 시간 초과'));
+        system('정답 · ' + game.reveal.answer + (game.reveal.player ? ' · ' + name(game.reveal.player) : ' · 시간 초과'),
+          game.reveal.player ? 'system' : 'error');
       }
       if (game.active && current) system(name(current) + '님 차례');
       else if (game.active && game.round !== lastGameState?.round && lastGameState?.active) system('다음 문제 · ' + game.prompt);
@@ -201,7 +203,9 @@ function updateRoomSettings() {
 }
 function countdown() {
   const deadline = state?.game?.active && state.game.deadline;
-  $('clock').textContent = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) + '초' : '';
+  const seconds = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
+  $('clock').textContent = seconds === null ? '' : seconds + '초';
+  $('clock').classList.toggle('message-error', seconds !== null && seconds <= 5);
 }
 setInterval(() => {
   countdown();
@@ -253,7 +257,7 @@ $('copy').onclick = async () => {
     await navigator.clipboard.writeText(location.href);
     system('초대 링크가 복사되었습니다.');
   } catch {
-    system('주소 표시줄에서 초대 링크를 복사하세요.');
+    system('주소 표시줄에서 초대 링크를 복사하세요.', 'error');
   }
 };
 function selectTab(tab) {
