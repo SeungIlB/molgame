@@ -1,6 +1,6 @@
 import type {
   AnswerAction, GameOptions, Player, RoomMode, ScoreRound, Snapshot, TurnRound, VisibleRound,
-} from './shared/protocol.d.ts';
+} from '../shared/protocol.d.ts';
 
 export interface RaceRound extends ScoreRound {
   deck: number[];
@@ -28,4 +28,15 @@ export interface GameRules<G extends GameRound = GameRound, M extends RoomMode =
   end(game: G): void;
   submit(game: G | null, id: string, action: AnswerAction, value: string, now: number, round?: number): void;
   view?(game: G | null): VisibleRound | null;
+}
+
+export interface RoomSession {
+  code: string;
+  token: string;
+  id: string;
+}
+
+export interface IncomingMessage {
+  type: string;
+  [field: string]: unknown;
 }

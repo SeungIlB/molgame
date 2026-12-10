@@ -1,15 +1,9 @@
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { ERROR_MESSAGE } from './constants/errors.ts';
+import { MESSAGE, NORMALIZATION, ROOM_MODE } from './shared/constants.ts';
+import { dictionary } from './repository/dictionary-repository.ts';
 import { chemicalNames, chemicalsByInitial } from './games/chemical-names.ts';
-import type { GameRules } from './server-types.ts';
+import type { GameRules } from './models/room.ts';
 import type { TurnMode, TurnRound } from './shared/protocol.d.ts';
-
-const db = new DatabaseSync(fileURLToPath(new URL('./words.sqlite', import.meta.url)), { readOnly: true });
-const lookup = db.prepare('SELECT 1 FROM words WHERE word = ?');
-const choices = db.prepare('SELECT word FROM words WHERE initial = ?');
-const technicalDb = new DatabaseSync(fileURLToPath(new URL('./technical-words.sqlite', import.meta.url)), { readOnly: true });
-const technicalLookup = technicalDb.prepare('SELECT 1 FROM words WHERE word = ?');
-const technicalChoices = technicalDb.prepare('SELECT word FROM words WHERE initial = ?');
 
 // Apply the initial-sound substitutions to the open syllable, keeping its coda.
 const initialSound = new Map([
@@ -26,10 +20,8 @@ function allowedInitials(word: string): string[] {
   return replacement ? [last, String.fromCharCode(replacement.charCodeAt(0) + coda)] : [last];
 }
 
-const initialCounts = new Map(db.prepare('SELECT initial, count(*) AS total FROM words GROUP BY initial')
-  .all().map(({ initial, total }) => [String(initial), Number(total)]));
-const starters = (db.prepare('SELECT word FROM words ORDER BY frequency DESC, word').all() as { word: string }[])
-  .filter(({ word }) => {
+const initialCounts = dictionary.initialCounts();
+const starters = dictionary.wordsByFrequency().filter(word => {
     const initials = allowedInitials(word);
     const total = initials.reduce((sum, initial) => sum + (initialCounts.get(initial) ?? 0), 0);
     // The starter is already used, so it cannot count as its own reply.
@@ -43,8 +35,8 @@ export function finish(game: TurnRound, winner: string | null = null) {
 }
 
 export function turnDeadline(mode: TurnMode, now: number, survivalSeconds = 15) {
-  if (mode === 'survival') return now + survivalSeconds * 1000;
-  return mode === 'timed' ? now + 30_000 : null;
+  if (mode === ROOM_MODE.SURVIVAL) return now + survivalSeconds * 1000;
+  return mode === ROOM_MODE.TIMED ? now + 30_000 : null;
 }
 
 export function advance(game: TurnRound, now: number, eliminate: boolean) {
@@ -56,15 +48,15 @@ export function advance(game: TurnRound, now: number, eliminate: boolean) {
 }
 
 export function advanceAfterAnswer(game: TurnRound, now: number) {
-  if (game.mode === 'survival') game.survivalSeconds = Math.max(5, (game.survivalSeconds ?? 15) - 1);
+  if (game.mode === ROOM_MODE.SURVIVAL) game.survivalSeconds = Math.max(5, (game.survivalSeconds ?? 15) - 1);
   advance(game, now, false);
 }
 
 export const wordchain = {
   allowedInitials,
   start(mode, ids, now, { technicalWords = false } = {}): TurnRound {
-    if (!starters.length) throw Error('이어갈 수 있는 첫 제시어가 사전에 없습니다.');
-    return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)].word],
+    if (!starters.length) throw Error(ERROR_MESSAGE.NO_STARTER);
+    return { active: true, mode, order: ids, turn: 0, words: [starters[Math.floor(Math.random() * starters.length)]],
       deadline: turnDeadline(mode, now), winner: null, technicalWords };
   },
   tick(game, now) {
@@ -81,33 +73,33 @@ export const wordchain = {
   },
   end: finish,
   submit(game, id, action, value, now) {
-    if (!game?.active || game.order[game.turn] !== id) throw Error('현재 차례가 아닙니다.');
-    if (action === 'pass') return advance(game, now, game.mode !== 'friendly');
-    const normalized = value.normalize('NFC');
+    if (!game?.active || game.order[game.turn] !== id) throw Error(ERROR_MESSAGE.NOT_YOUR_TURN);
+    if (action === MESSAGE.PASS) return advance(game, now, game.mode !== ROOM_MODE.FRIENDLY);
+    const normalized = value.normalize(NORMALIZATION);
     const compact = normalized.replaceAll(' ', '');
     const aliases = game.technicalWords ? chemicalNames : null;
-    const specialist = aliases && (aliases.has(compact) || technicalLookup.get(compact));
+    const specialist = aliases && (aliases.has(compact) || dictionary.hasTechnicalWord(compact));
     const word = specialist ? compact : normalized;
-    if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !lookup.get(word))) {
-      throw Error(game.technicalWords ? '사전 명사 또는 등록된 전문용어를 입력하세요.' : '사전에 등록된 명사를 입력하세요.');
+    if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !dictionary.has(word))) {
+      throw Error(game.technicalWords ? ERROR_MESSAGE.DICTIONARY_OR_SPECIALIST_WORD_REQUIRED : ERROR_MESSAGE.DICTIONARY_WORD_REQUIRED);
     }
     const identity = (name: string) => aliases?.get(name) ?? name;
     const used = new Set(game.words.map(identity));
     const key = identity(word);
-    if (used.has(key)) throw Error('이미 사용한 단어입니다.');
+    if (used.has(key)) throw Error(ERROR_MESSAGE.WORD_USED);
     const initials = allowedInitials(game.words.at(-1) ?? '');
     if (!initials.includes(word[0])) throw Error(initials.join(' 또는 ') + '로 시작하는 단어를 입력하세요.');
     game.words.push(word);
     used.add(key);
     const hasContinuation = allowedInitials(word).some(initial =>
-      (choices.all(initial) as { word: string }[]).some(row => !used.has(identity(row.word))) ||
+      dictionary.wordsStartingWith(initial).some(candidate => !used.has(identity(candidate))) ||
       (game.technicalWords && (
         chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name))) ||
-        (technicalChoices.all(initial) as { word: string }[]).some(row => !used.has(identity(row.word)))
+        dictionary.technicalWordsStartingWith(initial).some(candidate => !used.has(identity(candidate)))
       )));
     if (game.words.length >= 500 || !hasContinuation) {
       if (!hasContinuation) game.endingWord = word;
-      return finish(game, game.mode !== 'friendly' ? id : null);
+      return finish(game, game.mode !== ROOM_MODE.FRIENDLY ? id : null);
     }
     advanceAfterAnswer(game, now);
   },

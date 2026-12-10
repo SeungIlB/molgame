@@ -1,4 +1,6 @@
-import type { GameRules, RaceRound } from '../server-types.ts';
+import { ERROR_MESSAGE } from '../constants/errors.ts';
+import { MESSAGE, NORMALIZATION, ROOM_MODE } from '../shared/constants.ts';
+import type { GameRules, RaceRound } from '../models/room.ts';
 import type { ScoreView } from '../shared/protocol.d.ts';
 
 type Question = { prompt: string; answer: string };
@@ -57,12 +59,12 @@ export function createRace(questions: Question[], duration: number, wrongAnswer:
     },
     end: finish,
     submit(game, id, action, value, now, round) {
-      if (!game?.active || !game.order.includes(id)) throw Error('진행 중인 라운드에 참가해야 합니다.');
-      if (round !== game.round || game.deadline === null || now >= game.deadline) throw Error('문제가 바뀌었습니다. 새 문제를 확인하세요.');
-      if (action !== 'word') throw Error('이 게임에서는 패스할 수 없습니다.');
-      if (value.normalize('NFC') !== question(game).answer) throw Error(wrongAnswer);
+      if (!game?.active || !game.order.includes(id)) throw Error(ERROR_MESSAGE.ROUND_PARTICIPATION_REQUIRED);
+      if (round !== game.round || game.deadline === null || now >= game.deadline) throw Error(ERROR_MESSAGE.QUESTION_CHANGED);
+      if (action !== MESSAGE.WORD) throw Error(ERROR_MESSAGE.PASS_NOT_ALLOWED);
+      if (value.normalize(NORMALIZATION) !== question(game).answer) throw Error(wrongAnswer);
       next(game, now, id);
     },
     view,
-  } satisfies GameRules<RaceRound, 'race'>;
+  } satisfies GameRules<RaceRound, typeof ROOM_MODE.RACE>;
 }

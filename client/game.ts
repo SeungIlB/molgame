@@ -1,3 +1,5 @@
+import { TEXT } from './text.ts';
+import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import type {
   GameId, Joined, JoinRequest, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
@@ -33,13 +35,13 @@ const roomInput = $('code');
 const gameType = $('gameType');
 gameType.onchange = () => {
   $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true';
-  $('technicalOption').hidden = gameType.value !== 'wordchain';
+  $('technicalOption').hidden = gameType.value !== GAME_ID.WORDCHAIN;
 };
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
 for (const option of gameType.options) roomGameType.append(option.cloneNode(true));
 for (const option of $('mode').options) roomMode.append(option.cloneNode(true));
-if (invite && /^[A-F0-9]{12}$/.test(invite)) roomInput.value = invite;
+if (invite && INVITE_CODE.test(invite)) roomInput.value = invite;
 let socket: WebSocket | null = null;
 let session: Joined | null = null;
 let request: JoinRequest | null = null;
@@ -55,9 +57,9 @@ let tickCount = 0;
 
 function readResume(): ResumeSession | null {
   const matchesRoom = (saved: unknown): saved is ResumeSession => !!invite && !!saved &&
-    typeof saved === 'object' && 'code' in saved && saved.code === invite && /^[A-F0-9]{12}$/.test(invite) &&
+    typeof saved === 'object' && 'code' in saved && saved.code === invite && INVITE_CODE.test(invite) &&
     'name' in saved && typeof saved.name === 'string' && 'token' in saved &&
-    typeof saved.token === 'string' && /^[a-f0-9]{64}$/.test(saved.token);
+    typeof saved.token === 'string' && RESUME_TOKEN.test(saved.token);
   const entry: unknown = history.state?.molgameSession;
   if (matchesRoom(entry)) return entry;
   try {
@@ -111,17 +113,17 @@ function send(message: RoomCommand) {
   return true;
 }
 function action(message: RoomCommand) {
-  if (!send(message)) system('연결을 복구하는 중입니다.', 'error');
+  if (!send(message)) system(TEXT.RESTORING_CONNECTION, 'error');
 }
 function disconnect(text: string) {
   clearTimeout(retry);
-  if (session || request?.type === 'join' && request.token) writeResume(null);
+  if (session || request?.type === MESSAGE.JOIN && request.token) writeResume(null);
   request = session = state = null;
   reconnectSince = undefined;
   const old = socket;
   socket = null;
   old?.close();
-  $('status').textContent = '연결 대기';
+  $('status').textContent = TEXT.WAITING_FOR_CONNECTION;
   shell.hidden = true;
   lobby.hidden = false;
   $('notice').textContent = text;
@@ -130,39 +132,39 @@ function disconnect(text: string) {
 function connect() {
   const entry = request;
   if (!entry) return;
-  const url = new URL('/api/game', location.href);
-  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const url = new URL(GAME_PATH, location.href);
+  url.protocol = location.protocol === 'https:' ? SECURE_SOCKET_PROTOCOL : LOCAL_SOCKET_PROTOCOL;
   const ws = socket = new WebSocket(url);
-  const handshake = setTimeout(() => ws.close(), 8000);
+  const handshake = setTimeout(() => ws.close(), HANDSHAKE_MS);
   ws.onopen = () => {
-    const body: JoinRequest = session ? { type: 'join', name: entry.name, code: session.code, token: session.token } : entry;
+    const body: JoinRequest = session ? { type: MESSAGE.JOIN, name: entry.name, code: session.code, token: session.token } : entry;
     ws.send(JSON.stringify(body));
   };
   ws.onclose = ({ code }) => {
     clearTimeout(handshake);
     if (socket !== ws) return;
-    if (code === 4001) return disconnect('다른 탭에서 이 참가자로 연결했습니다.');
-    if (!session && !(entry.type === 'join' && entry.token)) return disconnect('서버 연결을 열 수 없습니다.');
+    if (code === SESSION_REPLACED) return disconnect(TEXT.SESSION_REPLACED);
+    if (!session && !(entry.type === MESSAGE.JOIN && entry.token)) return disconnect(TEXT.CONNECTION_FAILED);
     reconnectSince ??= Date.now();
-    if (Date.now() - reconnectSince >= 55_000) return disconnect('연결이 종료되었습니다. 다시 참가해 주세요.');
-    $('status').textContent = '재연결 중';
+    if (Date.now() - reconnectSince >= RECONNECT_WINDOW_MS) return disconnect(TEXT.RECONNECT_EXPIRED);
+    $('status').textContent = TEXT.RECONNECTING;
     retry = setTimeout(connect, 2000);
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
     const message: ServerMessage = JSON.parse(event.data);
-    if (message.type === 'error') {
+    if (message.type === MESSAGE.ERROR) {
       if (!session || reconnectSince) disconnect(message.message);
       else system(message.message, 'error');
       return;
     }
-    if (message.type === 'joined') {
+    if (message.type === MESSAGE.JOINED) {
       clearTimeout(handshake);
       const first = !session;
       session = message;
       writeResume({ code: session.code, token: session.token, name: entry.name });
       reconnectSince = undefined;
-      $('status').textContent = '연결됨';
+      $('status').textContent = TEXT.CONNECTED;
       if (!first) return;
       lobby.hidden = true;
       shell.hidden = false;
@@ -172,11 +174,11 @@ function connect() {
       lastGame = lastRoster = '';
       unread = 0;
       selectTab('room');
-      system(entry.name + (entry.type === 'join' && entry.token ? '님이 방에 다시 연결했습니다.' : '님이 방에 들어왔습니다.'));
+      system(entry.name + (entry.type === MESSAGE.JOIN && entry.token ? TEXT.REJOINED_SUFFIX : TEXT.JOINED_SUFFIX));
       $('word').focus();
       return;
     }
-    if (message.type === 'state' && session) render(message, session.id);
+    if (message.type === MESSAGE.STATE && session) render(message, session.id);
   };
 }
 function render(message: Snapshot, participantId: string) {
@@ -184,21 +186,21 @@ function render(message: Snapshot, participantId: string) {
   state = message;
   const { players, game, chat, host, mode, gameId } = message;
   const technicalWords = message.technicalWords === true;
-  const name = (id: string | null) => players.find(p => p.id === id)?.name ?? '퇴장한 참가자';
+  const name = (id: string | null) => players.find(p => p.id === id)?.name ?? TEXT.FORMER_PLAYER;
   const count = players.length;
-  $('playerCount').textContent = count + '/8';
+  $('playerCount').textContent = count + '/' + MAX_PLAYERS;
   const label = Array.from(gameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
-  const modeLabel = mode === 'race' ? '5문제 점수제' :
+  const modeLabel = mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
     Array.from($('mode').options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
-  const settingsLabel = label + ' · ' + modeLabel + (technicalWords ? ' · 전문용어 허용' : '');
+  const settingsLabel = label + ' · ' + modeLabel + (technicalWords ? TEXT.SPECIALIST_WORDS_SUFFIX : '');
   $('modeLabel').textContent = settingsLabel;
   const settingsChanged = previous && (previous.gameId !== gameId || previous.mode !== mode ||
     (previous.technicalWords === true) !== technicalWords);
-  if (settingsChanged) system('게임 변경 · ' + settingsLabel);
+  if (settingsChanged) system(TEXT.SETTINGS_CHANGED_PREFIX + settingsLabel);
   if (!previous || settingsChanged || previous.host !== host || !!previous.game?.active !== !!game?.active) {
     roomGameType.value = gameId;
-    roomMode.value = mode === 'race' ? 'timed' : mode;
+    roomMode.value = mode === ROOM_MODE.RACE ? ROOM_MODE.TIMED : mode;
     $('roomTechnicalWords').checked = technicalWords;
   }
   $('roomSettings').hidden = host !== participantId;
@@ -207,13 +209,13 @@ function render(message: Snapshot, participantId: string) {
   const roster = JSON.stringify([players, host, current, !!game?.active]);
   if (roster !== lastRoster) {
     if (lastRoster && previous) {
-      for (const player of players.filter(p => !previous.players.some(old => old.id === p.id))) system(player.name + '님이 참가했습니다.');
-      for (const player of previous.players.filter(p => !players.some(current => current.id === p.id))) system(player.name + '님이 나갔습니다.');
+      for (const player of players.filter(p => !previous.players.some(old => old.id === p.id))) system(player.name + TEXT.PLAYER_JOINED_SUFFIX);
+      for (const player of previous.players.filter(p => !players.some(current => current.id === p.id))) system(player.name + TEXT.PLAYER_LEFT_SUFFIX);
     }
     lastRoster = roster;
     $('players').replaceChildren(...players.map(player => {
       const item = document.createElement('li');
-      item.textContent = player.name + (player.id === host ? ' · 방장' : game?.active ? '' : player.ready ? ' · 준비' : ' · 대기');
+      item.textContent = player.name + (player.id === host ? TEXT.HOST_SUFFIX : game?.active ? '' : player.ready ? TEXT.READY_SUFFIX : TEXT.WAITING_SUFFIX);
       if (player.id === current) item.className = 'current';
       return item;
     }));
@@ -224,26 +226,26 @@ function render(message: Snapshot, participantId: string) {
     if (activeTab !== 'room') unread++;
   }
   lastChat = chat.at(-1)?.id ?? lastChat;
-  $('roomTab').textContent = unread ? '방 채팅 (' + unread + ')' : '방 채팅';
+  $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
   const changed = JSON.stringify(game);
   const lastGameState = previous?.game;
   const previousRace = lastGameState?.simultaneous ? lastGameState : null;
   if (changed !== lastGame) {
     lastGame = changed;
     if (game) {
-      if (game.active && !lastGameState?.active) system('라운드 시작 · ' + (game.prompt ?? game.words[0]));
+      if (game.active && !lastGameState?.active) system(TEXT.ROUND_STARTED_PREFIX + (game.prompt ?? game.words[0]));
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
         for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ', 'system', word);
       }
       if (game.simultaneous && game.reveal && game.reveal.number !== previousRace?.reveal?.number) {
-        if (game.reveal.player) system(name(game.reveal.player) + '님 정답 · ', 'system', game.reveal.answer);
-        else system('정답 · ' + game.reveal.answer + ' · 시간 초과', 'error');
+        if (game.reveal.player) system(name(game.reveal.player) + TEXT.CORRECT_ANSWER_SUFFIX, 'system', game.reveal.answer);
+        else system(TEXT.ANSWER_PREFIX + game.reveal.answer + TEXT.TIMEOUT_SUFFIX, 'error');
       }
-      if (game.active && current) system(name(current) + '님 차례');
-      else if (game.active && game.simultaneous && game.round !== previousRace?.round && lastGameState?.active) system('다음 문제 · ' + game.prompt);
+      if (game.active && current) system(name(current) + TEXT.TURN_SUFFIX);
+      else if (game.active && game.simultaneous && game.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + game.prompt);
       if (!game.active) {
-        const result = game.winner ? name(game.winner) + '님 승리' : '라운드 종료';
-        if (!game.simultaneous && game.endingWord) system(result + ' · 마무리 단어 ', 'system', game.endingWord);
+        const result = game.winner ? name(game.winner) + TEXT.WINNER_SUFFIX : TEXT.ROUND_ENDED;
+        if (!game.simultaneous && game.endingWord) system(result + TEXT.ENDING_WORD_PREFIX, 'system', game.endingWord);
         else system(result);
       }
     }
@@ -256,19 +258,19 @@ function render(message: Snapshot, participantId: string) {
   $('start').hidden = $('end').hidden = !isHost;
   $('start').disabled = count < 2 || !!game?.active || guestsReady !== count - 1;
   $('ready').hidden = isHost || !!game?.active;
-  $('ready').textContent = ready ? '준비 취소' : '준비';
+  $('ready').textContent = ready ? TEXT.CANCEL_READY : TEXT.READY;
   $('ready').setAttribute('aria-pressed', String(ready));
-  $('readyStatus').textContent = game?.active ? '' : '준비 ' + guestsReady + '/' + Math.max(0, count - 1);
+  $('readyStatus').textContent = game?.active ? '' : TEXT.READY_COUNT_PREFIX + guestsReady + '/' + Math.max(0, count - 1);
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
-  $('pass').hidden = mode === 'race';
+  $('pass').hidden = mode === ROOM_MODE.RACE;
   $('submitWord').disabled = !canAnswer;
-  $('word').maxLength = mode === 'race' ? 240 : 20;
-  $('word').placeholder = mode === 'race' ? '답 입력' : '단어 입력';
-  $('turn').textContent = game?.active ? (game.simultaneous ? '문제 ' + game.round + '/' + game.total : myTurn ? '내 차례' : name(current) + '님 차례') : '라운드 대기 중';
+  $('word').maxLength = mode === ROOM_MODE.RACE ? MAX_CHAT_LENGTH : MAX_NAME_LENGTH;
+  $('word').placeholder = mode === ROOM_MODE.RACE ? TEXT.ANSWER_PLACEHOLDER : TEXT.WORD_PLACEHOLDER;
+  $('turn').textContent = game?.active ? (game.simultaneous ? TEXT.QUESTION_PREFIX + game.round + '/' + game.total : myTurn ? TEXT.YOUR_TURN : name(current) + TEXT.TURN_SUFFIX) : TEXT.WAITING_FOR_ROUND;
   const lastWord = game?.words.at(-1) ?? '';
   const initials = game && !game.simultaneous ? game.initials : undefined;
-  $('hint').textContent = game?.active ? game.prompt ?? ('마지막 단어 ' + lastWord + ' · 시작 글자 ' + (initials ?? [lastWord.at(-1)]).join(' / ')) : '방장이 시작하면 문제가 표시됩니다.';
+  $('hint').textContent = game?.active ? game.prompt ?? (TEXT.LAST_WORD_PREFIX + lastWord + TEXT.INITIAL_PREFIX + (initials ?? [lastWord.at(-1)]).join(' / ')) : TEXT.WAITING_FOR_HOST;
   const scores = game?.simultaneous ? game.scores : undefined;
   $('scores').hidden = !scores;
   $('scores').textContent = scores ? Object.entries(scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ') : '';
@@ -278,7 +280,7 @@ function updateRoomSettings() {
   const active = !!state?.game?.active;
   roomGameType.disabled = $('applySettings').disabled = active;
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
-  $('roomTechnicalOption').hidden = roomGameType.value !== 'wordchain';
+  $('roomTechnicalOption').hidden = roomGameType.value !== GAME_ID.WORDCHAIN;
   $('roomTechnicalWords').disabled = active;
 }
 function countdown() {
@@ -289,21 +291,21 @@ function countdown() {
 }
 setInterval(() => {
   countdown();
-  if (session && (state?.game?.deadline && state.game.active || ++tickCount % 5 === 0)) send({ type: 'tick' });
+  if (session && (state?.game?.deadline && state.game.active || ++tickCount % 5 === 0)) send({ type: MESSAGE.TICK });
 }, 1000);
 
 $('lobbyForm').onsubmit = event => {
   event.preventDefault();
   const name = $('name').value.trim();
   const code = roomInput.value.trim().toUpperCase();
-  const type = event.submitter?.id === 'create' ? 'create' : 'join';
-  if (!name || type === 'join' && !/^[A-F0-9]{12}$/.test(code)) {
-    $('notice').textContent = '닉네임과 올바른 초대 코드를 확인하세요.';
+  const type = event.submitter?.id === 'create' ? MESSAGE.CREATE : MESSAGE.JOIN;
+  if (!name || type === MESSAGE.JOIN && !INVITE_CODE.test(code)) {
+    $('notice').textContent = TEXT.INVALID_JOIN;
     return;
   }
   $('notice').textContent = '';
   $('join').disabled = $('create').disabled = true;
-  request = type === 'create'
+  request = type === MESSAGE.CREATE
     ? { type, name, gameId: gameType.value as GameId, mode: $('mode').value as TurnMode, technicalWords: $('technicalWords').checked }
     : { type, name, code };
   connect();
@@ -341,7 +343,7 @@ if (pictureInPicture) {
       miniWindow.hidden = true;
       notice.hidden = false;
     } catch {
-      const message = '이 브라우저에서는 미니 창을 열 수 없습니다.';
+      const message = TEXT.MINI_WINDOW_FAILED;
       if (session) system(message, 'error');
       else $('notice').textContent = message;
     } finally {
@@ -353,26 +355,26 @@ $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');
   const game = state?.game;
-  if (field.value.trim() && send({ type: 'word', value: field.value, round: game?.simultaneous ? game.round : undefined })) field.value = '';
+  if (field.value.trim() && send({ type: MESSAGE.WORD, value: field.value, round: game?.simultaneous ? game.round : undefined })) field.value = '';
 };
 $('chatForm').onsubmit = event => {
   event.preventDefault();
   const field = $('chat');
-  if (field.value.trim() && send({ type: 'chat', value: field.value })) field.value = '';
+  if (field.value.trim() && send({ type: MESSAGE.CHAT, value: field.value })) field.value = '';
 };
-for (const type of ['start', 'pass', 'end'] as const) $(type).onclick = () => action({ type });
+for (const type of [MESSAGE.START, MESSAGE.PASS, MESSAGE.END] as const) $(type).onclick = () => action({ type });
 $('ready').onclick = () => {
   const player = state?.players.find(player => player.id === session?.id);
-  if (player) action({ type: 'ready', ready: !player.ready });
+  if (player) action({ type: MESSAGE.READY, ready: !player.ready });
 };
 roomGameType.onchange = updateRoomSettings;
 $('roomSettings').onsubmit = event => {
   event.preventDefault();
-  if (!$('applySettings').disabled) action({ type: 'configure', gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
+  if (!$('applySettings').disabled) action({ type: MESSAGE.CONFIGURE, gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
     technicalWords: $('roomTechnicalWords').checked });
 };
 $('leave').onclick = () => {
-  send({ type: 'quit' });
+  send({ type: MESSAGE.QUIT });
   roomInput.value = '';
   history.replaceState(null, '', location.pathname);
   disconnect('');
@@ -382,15 +384,15 @@ $('copy').onclick = async () => {
     const clipboard = uiDocument.defaultView?.navigator.clipboard;
     if (!clipboard) throw Error('Clipboard unavailable');
     await clipboard.writeText(location.href);
-    system('초대 링크가 복사되었습니다.');
+    system(TEXT.INVITE_COPIED);
   } catch {
-    system('주소 표시줄에서 초대 링크를 복사하세요.', 'error');
+    system(TEXT.COPY_ADDRESS, 'error');
   }
 };
 function selectTab(tab: TabName) {
   activeTab = tab;
   if (tab === 'room') unread = 0;
-  $('roomTab').textContent = unread ? '방 채팅 (' + unread + ')' : '방 채팅';
+  $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
   $('roomTab').setAttribute('aria-selected', String(tab === 'room'));
   $('systemTab').setAttribute('aria-selected', String(tab === 'system'));
   $('roomPanel').hidden = tab !== 'room';
@@ -410,8 +412,8 @@ $('chatTabs').onkeydown = event => {
 const saved = readResume();
 if (saved) {
   $('name').value = saved.name;
-  $('status').textContent = '재연결 중';
+  $('status').textContent = TEXT.RECONNECTING;
   lobby.hidden = true;
-  request = { type: 'join', ...saved };
+  request = { type: MESSAGE.JOIN, ...saved };
   connect();
 }

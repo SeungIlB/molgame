@@ -7,7 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "npm run typecheck && tsc -p tsconfig.client.json",
+    "build": "npm run typecheck && esbuild client/game.ts --bundle --target=es2024 --outfile=public/game.js && esbuild client/molgame.mts --bundle --platform=node --format=esm --target=node24 --outfile=public/molgame.mjs",
     "typecheck": "tsc --noEmit",
     "start": "node local.ts",
     "play": "node client/molgame.mts",
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@types/node": "^24.19.4",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }
 }

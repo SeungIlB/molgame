@@ -1,0 +1,47 @@
+export const GAME_ID = {
+  WORDCHAIN: 'wordchain',
+  HUNMIN: 'hunmin',
+  TYPING: 'typing',
+  QUIZ: 'quiz',
+  TOPICS: 'topics',
+} as const;
+
+export const ROOM_MODE = {
+  FRIENDLY: 'friendly',
+  TIMED: 'timed',
+  SURVIVAL: 'survival',
+  RACE: 'race',
+} as const;
+
+export const MESSAGE = {
+  CREATE: 'create',
+  JOIN: 'join',
+  TICK: 'tick',
+  QUIT: 'quit',
+  START: 'start',
+  END: 'end',
+  PASS: 'pass',
+  READY: 'ready',
+  CHAT: 'chat',
+  WORD: 'word',
+  CONFIGURE: 'configure',
+  STATE: 'state',
+  JOINED: 'joined',
+  ERROR: 'error',
+} as const;
+
+export const GAME_PATH = '/api/game';
+export const PRODUCTION_ORIGIN = 'https://molgame.vercel.app';
+export const SECURE_SOCKET_PROTOCOL = 'wss:';
+export const LOCAL_SOCKET_PROTOCOL = 'ws:';
+export const INVITE_CODE = /^[A-F0-9]{12}$/;
+export const RESUME_TOKEN = /^[a-f0-9]{64}$/;
+export const SESSION_REPLACED = 4001;
+export const MAX_PLAYERS = 8;
+export const MAX_CHAT_LENGTH = 240;
+export const MAX_NAME_LENGTH = 20;
+export const LEASE_MS = 60_000;
+export const RENEW_INTERVAL_MS = 20_000;
+export const HANDSHAKE_MS = 8_000;
+export const RECONNECT_WINDOW_MS = 55_000;
+export const NORMALIZATION = 'NFC';

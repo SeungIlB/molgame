@@ -1,0 +1,154 @@
+import { ERROR_MESSAGE } from '../../constants/errors.ts';
+import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MESSAGE, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { randomBytes } from 'node:crypto';
+import { wordchain } from '../../wordchain.ts';
+import { hunmin } from '../../games/hunmin.ts';
+import { typing } from '../../games/typing.ts';
+import { quiz } from '../../games/quiz.ts';
+import { topics } from '../../games/topics.ts';
+import type { GameRules, IncomingMessage, Room, RoomSession } from '../../models/room.ts';
+import type { UpdateRoom } from '../../repository/room-repository.ts';
+import type { GameId, Snapshot } from '../../shared/protocol.d.ts';
+import type { RoomService } from '../room-service.ts';
+
+const games: Record<GameId, GameRules> = {
+  [GAME_ID.WORDCHAIN]: wordchain,
+  [GAME_ID.HUNMIN]: hunmin,
+  [GAME_ID.TYPING]: typing,
+  [GAME_ID.QUIZ]: quiz,
+  [GAME_ID.TOPICS]: topics,
+};
+const CHAT_HISTORY_LIMIT = 30;
+const HEX_ENCODING = 'hex';
+const PLAYER_ID_BYTES = 8;
+const INVITE_CODE_BYTES = 6;
+const SESSION_TOKEN_BYTES = 32;
+function snapshot(state: Room): Snapshot {
+  const { players, game, ...rest } = state;
+  const rules = games[state.gameId];
+  const lastWord = game?.active ? game.words.at(-1) : undefined;
+  const initials = lastWord && rules.allowedInitials?.(lastWord);
+  const view = rules.view ? rules.view(game) : game?.simultaneous ? null : game;
+  return { type: MESSAGE.STATE, ...rest, game: view && !view.simultaneous && initials ? { ...view, initials } : view,
+    players: players.map(({ id, name, ready }) => ({ id, name, ready: ready === true })) };
+}
+function sweep(room: Room, now: number) {
+  const rules = games[room.gameId];
+  const expired = room.players.filter(player => player.until <= now);
+  room.players = room.players.filter(player => player.until > now);
+  for (const player of expired) rules.leave(room.game, player.id, now);
+  if (!room.players.some(player => player.id === room.host)) room.host = room.players[0]?.id ?? null;
+  const elapsed = room.game?.active && room.game.deadline && room.game.deadline <= now;
+  rules.tick(room.game, now);
+  return expired.length > 0 || elapsed;
+}
+
+function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords'> {
+  if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error(ERROR_MESSAGE.INVALID_GAME);
+  const selected = gameId as GameId;
+  return { gameId: selected, mode: games[selected].race ? ROOM_MODE.RACE :
+    mode === ROOM_MODE.TIMED || mode === ROOM_MODE.SURVIVAL ? mode : ROOM_MODE.FRIENDLY,
+    technicalWords: selected === GAME_ID.WORDCHAIN && technicalWords === true };
+}
+
+export function createRoomService(update: UpdateRoom): RoomService {
+  async function join(message: IncomingMessage): Promise<RoomSession> {
+    const { type } = message;
+    const now = Date.now();
+    if (type !== MESSAGE.CREATE && type !== MESSAGE.JOIN) throw Error(ERROR_MESSAGE.ROOM_REQUIRED);
+    const name = typeof message.name === 'string' ? message.name.trim() : '';
+    if (!/^[\p{L}\p{N}_ -]{1,20}$/u.test(name)) throw Error(ERROR_MESSAGE.INVALID_NAME);
+    const code = type === MESSAGE.CREATE ? randomBytes(INVITE_CODE_BYTES).toString(HEX_ENCODING).toUpperCase() : message.code;
+    if (typeof code !== 'string' || !INVITE_CODE.test(code)) throw Error(ERROR_MESSAGE.INVALID_INVITE_CODE);
+    const token = randomBytes(SESSION_TOKEN_BYTES).toString(HEX_ENCODING);
+    const id = randomBytes(PLAYER_ID_BYTES).toString(HEX_ENCODING);
+    const resumeToken = message.token;
+    const state = await update(code, room => {
+      if (type === MESSAGE.CREATE) {
+        if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
+        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords);
+        room = { host: null, players: [], ...settings, game: null, chat: [], chatId: 0, version: 0 };
+      }
+      if (!room) throw Error(ERROR_MESSAGE.ROOM_NOT_FOUND);
+      sweep(room, now);
+      if (resumeToken) {
+        const player = room.players.find(item => item.token === resumeToken);
+        if (!player) throw Error(ERROR_MESSAGE.RESUME_EXPIRED);
+        player.until = now + LEASE_MS;
+        return room;
+      }
+      if (room.players.length >= MAX_PLAYERS) throw Error(ERROR_MESSAGE.ROOM_FULL);
+      if (room.players.some(player => player.name === name)) throw Error(ERROR_MESSAGE.DUPLICATE_NAME);
+      room.players.push({ name, id, token, until: now + LEASE_MS });
+      room.host ??= id;
+      return room;
+    });
+    const player = state?.players.find(player => player.token === (resumeToken || token));
+    if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
+    return { code, token: player.token, id: player.id };
+  }
+
+  async function dispatch(session: RoomSession, message: IncomingMessage, renewed: number, now: number) {
+    const { type } = message;
+    const value = typeof message.value === 'string' ? message.value.trim() : '';
+    await update(session.code, room => {
+      if (!room) throw Error(ERROR_MESSAGE.ROOM_EXPIRED);
+      const changed = sweep(room, now);
+      const player = room.players.find(item => item.token === session.token);
+      if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
+      if (type === MESSAGE.TICK && !changed && now - renewed < RENEW_INTERVAL_MS) return null;
+      const rules = games[room.gameId];
+      if ((type === MESSAGE.START || type === MESSAGE.END || type === MESSAGE.CONFIGURE) && player.id !== room.host) throw Error(ERROR_MESSAGE.HOST_REQUIRED);
+      switch (type) {
+        case MESSAGE.TICK: break;
+        case MESSAGE.QUIT:
+          room.players = room.players.filter(item => item !== player);
+          if (room.host === player.id) room.host = room.players[0]?.id ?? null;
+          rules.leave(room.game, player.id, now);
+          break;
+        case MESSAGE.CHAT:
+          if (!value || value.length > MAX_CHAT_LENGTH || /[\p{C}\p{Zl}\p{Zp}]/u.test(value)) throw Error(ERROR_MESSAGE.INVALID_CHAT);
+          room.chat.push({ id: ++room.chatId, name: player.name, value });
+          room.chat = room.chat.slice(-CHAT_HISTORY_LIMIT);
+          break;
+        case MESSAGE.READY:
+          if (player.id === room.host || room.game?.active) throw Error(ERROR_MESSAGE.READY_NOT_ALLOWED);
+          if (typeof message.ready !== 'boolean') throw Error(ERROR_MESSAGE.INVALID_READY);
+          player.ready = message.ready;
+          break;
+        case MESSAGE.START:
+          if (room.game?.active || room.players.length < 2) throw Error(ERROR_MESSAGE.NOT_ENOUGH_PLAYERS);
+          if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
+            throw Error(ERROR_MESSAGE.PLAYERS_NOT_READY);
+          }
+          room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords });
+          for (const item of room.players) item.ready = false;
+          break;
+        case MESSAGE.CONFIGURE: {
+          if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
+          const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords);
+          if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
+              settings.technicalWords !== (room.technicalWords === true)) {
+            Object.assign(room, settings, { game: null });
+            for (const item of room.players) item.ready = false;
+          }
+          break;
+        }
+        case MESSAGE.END:
+          if (!room.game?.active) throw Error(ERROR_MESSAGE.NO_ACTIVE_ROUND);
+          rules.end(room.game);
+          break;
+        case MESSAGE.WORD:
+        case MESSAGE.PASS:
+          if (changed) throw Error(ERROR_MESSAGE.TURN_CHANGED);
+          rules.submit(room.game, player.id, type, value, now, typeof message.round === 'number' ? message.round : undefined);
+          break;
+        default: throw Error(ERROR_MESSAGE.UNKNOWN_COMMAND);
+      }
+      if (type !== MESSAGE.QUIT) player.until = now + LEASE_MS;
+      return room;
+    });
+  }
+
+  return { snapshot, join, dispatch, read: code => update(code, () => null) };
+}

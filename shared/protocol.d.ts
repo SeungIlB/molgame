@@ -1,7 +1,8 @@
-export type GameId = 'wordchain' | 'hunmin' | 'typing' | 'quiz' | 'topics';
-export type TurnMode = 'friendly' | 'timed' | 'survival';
-export type RoomMode = TurnMode | 'race';
-export type AnswerAction = 'word' | 'pass';
+import type { GAME_ID, MESSAGE, ROOM_MODE } from './constants.ts';
+export type GameId = typeof GAME_ID[keyof typeof GAME_ID];
+export type TurnMode = Exclude<RoomMode, typeof ROOM_MODE.RACE>;
+export type RoomMode = typeof ROOM_MODE[keyof typeof ROOM_MODE];
+export type AnswerAction = typeof MESSAGE.WORD | typeof MESSAGE.PASS;
 
 export interface GameOptions {
   technicalWords?: boolean;
@@ -56,7 +57,7 @@ export interface ChatMessage {
 }
 
 export interface Snapshot {
-  type: 'state';
+  type: typeof MESSAGE.STATE;
   gameId: GameId;
   game: VisibleRound | null;
   host: string | null;
@@ -69,7 +70,7 @@ export interface Snapshot {
 }
 
 export interface Joined {
-  type: 'joined';
+  type: typeof MESSAGE.JOINED;
   code: string;
   token: string;
   id: string;
@@ -81,7 +82,7 @@ export interface ResumeSession {
   token: string;
 }
 
-export type ServerMessage = Snapshot | Joined | { type: 'error'; message: string };
+export type ServerMessage = Snapshot | Joined | { type: typeof MESSAGE.ERROR; message: string };
 
 export interface GameSelection extends GameOptions {
   gameId: GameId;
@@ -89,14 +90,14 @@ export interface GameSelection extends GameOptions {
 }
 
 export type JoinRequest =
-  | ({ type: 'create'; name: string } & Partial<GameSelection>)
-  | { type: 'join'; name: string; code: string; token?: string };
+  | ({ type: typeof MESSAGE.CREATE; name: string } & Partial<GameSelection>)
+  | { type: typeof MESSAGE.JOIN; name: string; code: string; token?: string };
 
 export type RoomCommand =
-  | { type: 'tick' | 'quit' | 'start' | 'end' | 'pass' }
-  | { type: 'ready'; ready: boolean }
-  | { type: 'chat'; value: string }
-  | { type: 'word'; value: string; round?: number }
-  | ({ type: 'configure'; gameId: GameId } & Partial<GameSelection>);
+  | { type: typeof MESSAGE.TICK | typeof MESSAGE.QUIT | typeof MESSAGE.START | typeof MESSAGE.END | typeof MESSAGE.PASS }
+  | { type: typeof MESSAGE.READY; ready: boolean }
+  | { type: typeof MESSAGE.CHAT; value: string }
+  | { type: typeof MESSAGE.WORD; value: string; round?: number }
+  | ({ type: typeof MESSAGE.CONFIGURE; gameId: GameId } & Partial<GameSelection>);
 
 export type ClientMessage = JoinRequest | RoomCommand;
