@@ -43,6 +43,11 @@
 <div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
 <form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button></div>
+<form id="roomSettings" aria-label="방 게임 설정" hidden>
+<select id="roomGameType" aria-label="방의 게임 종류"></select>
+<select id="roomMode" aria-label="방의 진행 방식"></select>
+<button id="applySettings" type="submit">게임 변경</button>
+</form>
 </article>
 <section class="chat" aria-label="게임과 채팅">
 <div id="chatTabs" class="tabs" role="tablist" aria-label="오른쪽 패널">

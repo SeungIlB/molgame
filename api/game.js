@@ -50,6 +50,11 @@ function detach(ws) {
   if (peers?.size === 0) rooms.delete(ws.code);
 }
 
+function gameSettings(gameId, mode) {
+  if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error('게임 종류를 확인해 주세요.');
+  return { gameId, mode: games[gameId].race ? 'race' : mode === 'timed' ? 'timed' : 'friendly' };
+}
+
 async function dispatch(ws, message) {
   const { type } = message;
   const now = Date.now();
@@ -65,10 +70,8 @@ async function dispatch(ws, message) {
     const state = await update(code, room => {
       if (type === 'create') {
         if (room) throw Error('방을 다시 생성해 주세요.');
-        const gameId = message.gameId ?? 'wordchain';
-        if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error('게임 종류를 확인해 주세요.');
-        const mode = games[gameId].race ? 'race' : message.mode === 'timed' ? 'timed' : 'friendly';
-        room = { host: null, players: [], gameId, mode, game: null, chat: [], chatId: 0 };
+        const settings = gameSettings(message.gameId ?? 'wordchain', message.mode);
+        room = { host: null, players: [], ...settings, game: null, chat: [], chatId: 0 };
       }
       if (!room) throw Error('방을 찾을 수 없습니다.');
       sweep(room, now);
@@ -105,7 +108,7 @@ async function dispatch(ws, message) {
     if (!player) throw Error('참가 정보가 만료되었습니다.');
     if (type === 'tick' && !changed && now - ws.renewed < 20_000) return null;
     const rules = games[room.gameId];
-    if (['start', 'end'].includes(type) && player.id !== room.host) throw Error('방장만 사용할 수 있습니다.');
+    if (['start', 'end', 'configure'].includes(type) && player.id !== room.host) throw Error('방장만 사용할 수 있습니다.');
     switch (type) {
       case 'tick': break;
       case 'quit':
@@ -122,6 +125,14 @@ async function dispatch(ws, message) {
         if (room.game?.active || room.players.length < 2) throw Error('대기 중인 참가자가 두 명 이상 필요합니다.');
         room.game = rules.start(room.mode, room.players.map(item => item.id), now);
         break;
+      case 'configure': {
+        if (room.game?.active) throw Error('라운드를 종료한 뒤 게임을 변경하세요.');
+        const settings = gameSettings(message.gameId, message.mode);
+        if (settings.gameId !== room.gameId || settings.mode !== room.mode) {
+          Object.assign(room, settings, { game: null });
+        }
+        break;
+      }
       case 'end':
         if (!room.game?.active) throw Error('진행 중인 라운드가 없습니다.');
         rules.end(room.game);

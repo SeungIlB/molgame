@@ -59,7 +59,7 @@ test('initial sound substitution preserves codas and applies only forward', () =
   assert.equal(continued.words.at(-1), '내일');
 });
 
-test('eight seats, over-capacity refusal, chat broadcast and reconnect', async t => {
+test('room capacity, chat, host settings and reconnect', async t => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const clients = [];
@@ -101,6 +101,24 @@ test('eight seats, over-capacity refusal, chat broadcast and reconnect', async t
   members[0].peer.send({ type: 'chat', value: '안녕하세요' });
   const chat = await host.find(message => message.chat?.[0]?.value === '안녕하세요');
   assert.ok(chat.players.every(player => !('token' in player)));
+  const guest = members[0].peer;
+  guest.send({ type: 'configure', gameId: 'quiz' });
+  await guest.find(message => message.type === 'error' && /방장/.test(message.message));
+  host.send({ type: 'configure', gameId: 'hunmin', mode: 'timed' });
+  const settings = await guest.find(message => message.gameId === 'hunmin');
+  assert.equal(settings.mode, 'timed');
+  assert.equal(settings.players.length, 8);
+  assert.deepEqual(settings.chat, chat.chat);
+  host.send({ type: 'start' });
+  await guest.find(message => message.gameId === 'hunmin' && message.game?.active);
+  host.send({ type: 'configure', gameId: 'quiz' });
+  await host.find(message => message.type === 'error' && /종료/.test(message.message));
+  host.send({ type: 'end' });
+  host.send({ type: 'configure', gameId: 'quiz' });
+  const switched = await guest.find(message => message.gameId === 'quiz');
+  assert.equal(switched.mode, 'race');
+  assert.equal(switched.game, null);
+  assert.deepEqual(switched.chat, chat.chat);
   members[0].peer.socket.close();
   const replacement = await client();
   replacement.send({ type: 'join', name: '참가자0', code, token: members[0].token });

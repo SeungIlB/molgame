@@ -5,6 +5,10 @@ const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
 const roomInput = $('code');
 const gameType = $('gameType');
 gameType.onchange = () => { $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true'; };
+const roomGameType = $('roomGameType');
+const roomMode = $('roomMode');
+for (const option of gameType.options) roomGameType.append(option.cloneNode(true));
+for (const option of $('mode').options) roomMode.append(option.cloneNode(true));
 if (invite && /^[A-F0-9]{12}$/.test(invite)) roomInput.value = invite;
 let socket, session, request, state, retry, reconnectSince;
 let lastChat = 0;
@@ -14,6 +18,7 @@ let lastGameState = null;
 let activeTab = 'room';
 let unread = 0;
 let tickCount = 0;
+let settingsKey = '';
 
 function append(id, value) {
   const log = $(id);
@@ -92,6 +97,7 @@ function connect() {
       lastChat = 0;
       lastGame = lastRoster = '';
       lastGameState = null;
+      settingsKey = '';
       unread = 0;
       selectTab('room');
       system(request.name + '님이 방에 들어왔습니다.');
@@ -108,8 +114,21 @@ function render(message) {
   const count = players.length;
   $('playerCount').textContent = count + '/8';
   const label = Array.from(gameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
+  const modeLabel = mode === 'race' ? '5문제 점수제' : mode === 'timed' ? '30초 탈락' : '친선';
   $('systemTab').textContent = label;
-  $('modeLabel').textContent = label + ' · ' + (mode === 'race' ? '5문제 점수제' : mode === 'timed' ? '30초 탈락' : '친선');
+  $('modeLabel').textContent = label + ' · ' + modeLabel;
+  const key = JSON.stringify([host, gameId, mode, !!game?.active]);
+  if (settingsKey !== key) {
+    if (settingsKey) {
+      const [, previousGame, previousMode] = JSON.parse(settingsKey);
+      if (previousGame !== gameId || previousMode !== mode) system('게임 변경 · ' + label + ' · ' + modeLabel);
+    }
+    settingsKey = key;
+    roomGameType.value = gameId;
+    roomMode.value = mode === 'race' ? 'timed' : mode;
+  }
+  $('roomSettings').hidden = host !== session.id;
+  updateRoomSettings();
   const current = game?.active && !game.simultaneous ? game.order[game.turn] : null;
   const roster = JSON.stringify([players, host, current]);
   if (roster !== lastRoster) {
@@ -167,6 +186,11 @@ function render(message) {
   $('scores').textContent = game?.scores ? Object.entries(game.scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ') : '';
   countdown();
 }
+function updateRoomSettings() {
+  const active = !!state?.game?.active;
+  roomGameType.disabled = $('applySettings').disabled = active;
+  roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
+}
 function countdown() {
   const deadline = state?.game?.active && state.game.deadline;
   $('clock').textContent = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) + '초' : '';
@@ -201,6 +225,11 @@ $('chatForm').onsubmit = event => {
   if (field.value.trim() && send('chat', { value: field.value })) field.value = '';
 };
 for (const id of ['start', 'pass', 'end']) $(id).onclick = () => action(id);
+roomGameType.onchange = updateRoomSettings;
+$('roomSettings').onsubmit = event => {
+  event.preventDefault();
+  if (!$('applySettings').disabled) action('configure', { gameId: roomGameType.value, mode: roomMode.value });
+};
 $('leave').onclick = () => {
   send('quit');
   roomInput.value = '';
