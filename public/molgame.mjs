@@ -1,12 +1,13 @@
 import { createInterface } from 'node:readline';
-import WebSocket from 'ws';
-
-const [endpoint, action, name, option] = process.argv.slice(2);
+const production = 'wss://molgame.vercel.app/api/game';
+const args = process.argv.slice(2);
+const endpoint = /^wss?:\/\//.test(args[0] ?? '') ? args.shift() : production;
+const [action, name, option] = args;
 if (!endpoint || !name || !['create', 'join'].includes(action) ||
     (action === 'create' && !['timed', 'friendly'].includes(option)) ||
     (action === 'join' && !/^[a-f0-9]{12}$/i.test(option ?? ''))) {
-  console.log('npm run play -- <wss://서버/api/game> create <닉네임> <timed|friendly>');
-  console.log('npm run play -- <wss://서버/api/game> join <닉네임> <초대코드>');
+  console.log('node molgame.mjs create <닉네임> <timed|friendly>');
+  console.log('node molgame.mjs join <닉네임> <초대코드>');
   process.exit(1);
 }
 const url = new URL(endpoint);
@@ -21,6 +22,7 @@ let lastGame = '';
 let quitting = false;
 let retrySince;
 let timer;
+let failures = 0;
 const print = text => {
   if (process.stdout.isTTY) process.stdout.write('\r\x1b[2K');
   console.log(text);
@@ -36,32 +38,41 @@ function send(message) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
 function connect() {
-  ws = new WebSocket(url, { handshakeTimeout: 5000 });
-  ws.on('open', () => send(session
+  ws = new WebSocket(url);
+  const startedAt = Date.now();
+  const handshake = setTimeout(() => ws.close(), 8000);
+  ws.addEventListener('open', () => send(session
     ? { type: 'join', code: session.code, name, token: session.token }
     : { type: action, name, code: option?.toUpperCase(), mode: option }));
-  ws.on('error', () => {});
-  ws.on('close', (code) => {
+  ws.addEventListener('close', ({ code }) => {
+    clearTimeout(handshake);
     if (quitting) return stop();
+    failures = Date.now() - startedAt < 10_000 ? failures + 1 : 0;
     retrySince ??= Date.now();
-    if (!session || code === 4001 || Date.now() - retrySince > 55_000) {
-      print('서버 연결이 종료되었습니다.');
+    if (!session || code === 4001 || failures >= 6 || Date.now() - retrySince > 55_000) {
+      print('서버 연결이 종료되었습니다. 연결 종료 코드 ' + code);
       return stop();
     }
-    timer = setTimeout(connect, 1500);
+    timer = setTimeout(connect, Math.min(8000, 1000 * 2 ** failures));
   });
-  ws.on('message', data => {
-    const message = JSON.parse(data);
+  ws.addEventListener('message', event => {
+    const message = JSON.parse(event.data);
     if (message.type === 'error') {
       print(message.message);
       if (!session || retrySince) stop();
       return;
     }
     if (message.type === 'joined') {
+      clearTimeout(handshake);
+      const firstJoin = !session;
       session = message;
       retrySince = undefined;
-      print('초대 코드 ' + message.code);
-      print('참가 명령  npm run play -- "' + url.href + '" join "닉네임" ' + message.code);
+      if (firstJoin) {
+        print('초대 코드 ' + message.code);
+        print('참가 파일  https://molgame.vercel.app/molgame.mjs');
+        const server = url.href === production ? '' : '"' + url.href + '" ';
+        print('참가 명령  node .\\molgame.mjs ' + server + 'join "닉네임" ' + message.code);
+      }
       return;
     }
     if (message.type !== 'state') return;

@@ -4,6 +4,8 @@ Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기�
 
 ## PowerShell에서 플레이
 
+온라인 참가자는 [molgame.mjs](https://molgame.vercel.app/molgame.mjs) 파일과 Node.js 24가 필요합니다. 다운로드한 폴더에서 `node .\molgame.mjs join "닉네임" 초대코드`를 실행합니다.
+
 Node.js 24를 설치하고 저장소에서 `npm.cmd ci`를 실행합니다. 로컬 서버는 별도 터미널에서 `npm.cmd start`로 시작합니다.
 
 ```powershell
