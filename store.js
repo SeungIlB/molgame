@@ -11,7 +11,7 @@ return 1
 `;
 
 export function createStore(onUpdate) {
-  const url = process.env.REDIS_URL;
+  const url = process.env.REDIS_URL || process.env.KV_URL;
   const memory = new Map();
   const redis = url && new Redis(url, { maxRetriesPerRequest: 2 });
   const subscriber = redis && redis.duplicate();

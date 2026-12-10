@@ -1,1 +1,1 @@
-{"functions":{"api/game.js":{"includeFiles":"words.sqlite","maxDuration":300}}}
+{"outputDirectory":"public","functions":{"api/game.js":{"includeFiles":"words.sqlite","maxDuration":300}}}
