@@ -104,6 +104,7 @@ export const wordchain = {
         technicalChoices.all(initial).some(row => !used.has(identity(row.word)))
       )));
     if (game.words.length >= 500 || !hasContinuation) {
+      if (!hasContinuation) game.endingWord = word;
       return finish(game, game.mode !== 'friendly' ? id : null);
     }
     advanceAfterAnswer(game, now);

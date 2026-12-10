@@ -214,7 +214,11 @@ function render(message) {
       }
       if (game.active && current) system(name(current) + '님 차례');
       else if (game.active && game.round !== lastGameState?.round && lastGameState?.active) system('다음 문제 · ' + game.prompt);
-      if (!game.active) system(game.winner ? name(game.winner) + '님 승리' : '라운드 종료');
+      if (!game.active) {
+        const result = game.winner ? name(game.winner) + '님 승리' : '라운드 종료';
+        if (game.endingWord) system(result + ' · 마무리 단어 ', 'system', game.endingWord);
+        else system(result);
+      }
     }
     lastGameState = game;
   }

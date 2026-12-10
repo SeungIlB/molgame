@@ -59,6 +59,22 @@ test('initial sound substitution preserves codas and applies only forward', () =
   assert.equal(continued.words.at(-1), '내일');
 });
 
+test('a word is credited as the finisher only when there is no available reply', () => {
+  const game = wordchain.start('timed', ['a', 'b'], 0);
+  game.words = ['소주'];
+  wordchain.submit(game, 'a', 'word', '주름', 1);
+  assert.equal(game.active, false);
+  assert.equal(game.winner, 'a');
+  assert.equal(game.endingWord, '주름');
+
+  const timed = wordchain.start('timed', ['a', 'b'], 0);
+  wordchain.tick(timed, 30_000);
+  assert.equal(timed.endingWord, undefined);
+  const manual = wordchain.start('friendly', ['a', 'b'], 0);
+  wordchain.end(manual);
+  assert.equal(manual.endingWord, undefined);
+});
+
 test('chemical names are opt-in, recognize registered spellings and share aliases', () => {
   const basic = wordchain.start('friendly', ['a', 'b'], 0);
   basic.words = ['물질'];

@@ -96,7 +96,10 @@ function connect() {
       const prompt = game.prompt ?? (word + ' → [' + (game.initials ?? [word?.at(-1)]).join(' / ') + ']');
       const turn = game.simultaneous ? `문제 ${game.round}/${game.total}` : playerName(game.order[game.turn]) + ' 차례';
       print(`${prompt}  ${turn}${time}`);
-    } else if (game) print(game.winner ? `승리  ${playerName(game.winner)}` : '라운드 종료');
+    } else if (game) {
+      const result = game.winner ? `승리  ${playerName(game.winner)}` : '라운드 종료';
+      print(result + (game.endingWord ? ' · 마무리 단어 ' + game.endingWord : ''));
+    }
   });
 }
 connect();
