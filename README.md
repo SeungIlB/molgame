@@ -2,6 +2,10 @@
 
 Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기입니다.
 
+## 브라우저에서 플레이
+
+[molgame](https://molgame.vercel.app/)에서 닉네임을 입력해 방을 만듭니다. 방의 **초대 링크 복사** 버튼으로 참가 링크를 공유할 수 있습니다. 가운데에서 단어를 제출하고 오른쪽 아래 **방 채팅** 탭에서 대화합니다.
+
 ## PowerShell에서 플레이
 
 온라인 참가자는 [molgame.mjs](https://molgame.vercel.app/molgame.mjs) 파일과 Node.js 24가 필요합니다. 다운로드한 폴더에서 `node .\molgame.mjs join "닉네임" 초대코드`를 실행합니다.

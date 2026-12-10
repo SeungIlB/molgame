@@ -1,9 +1,54 @@
 <!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>molgame</title>
-<p>Node.js 24가 설치된 Windows에서 참가할 수 있습니다.</p>
-<p><a href="/molgame.mjs" download>참가 파일 다운로드</a></p>
-<p>다운로드한 폴더에서 PowerShell을 열고 닉네임과 초대코드를 바꿔 실행하세요.</p>
-<pre>node .\molgame.mjs join "닉네임" 초대코드</pre>
+<link rel="stylesheet" href="/game.css">
+<script type="module" src="/game.js"></script>
+</head>
+<body>
+<header><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong><small id="status" aria-live="polite">연결 대기</small></header>
+<main>
+<section id="lobby" aria-labelledby="title">
+<h1 id="title">끝말잇기</h1>
+<p class="muted">닉네임으로 방을 만들거나 초대 코드로 참가하세요.</p>
+<form id="lobbyForm" aria-describedby="notice">
+<input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
+<input id="code" aria-label="초대 코드" placeholder="초대 코드" maxlength="12" spellcheck="false">
+<button id="join" type="submit" class="primary">참가</button>
+<select id="mode" aria-label="게임 모드"><option value="timed">30초 탈락</option><option value="friendly">친선</option></select>
+<button id="create" type="submit">방 만들기</button>
+</form>
+<p id="notice" role="status"></p>
+</section>
+<section class="shell" id="shell" hidden aria-label="게임 방">
+<aside>
+<h2>초대 코드</h2><p id="roomCode" class="room-code"></p>
+<button id="copy" type="button">초대 링크 복사</button>
+<h2 style="margin-top:24px">참가자 <span id="playerCount" class="muted"></span></h2>
+<ul id="players"></ul>
+<button id="leave" type="button">방 나가기</button>
+</aside>
+<article>
+<div><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p></div>
+<div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
+<form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 단어" placeholder="단어 입력" autocomplete="off" maxlength="20"><button class="primary" id="submitWord" type="submit">제출</button></form>
+<div class="actions"><button id="start" type="button">게임 시작</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button></div>
+</article>
+<section class="chat" aria-label="게임과 채팅">
+<div id="chatTabs" class="tabs" role="tablist" aria-label="오른쪽 패널">
+<button id="systemTab" type="button" role="tab" aria-controls="systemLog" aria-selected="false">끝말잇기</button>
+<button id="roomTab" type="button" role="tab" aria-controls="roomPanel" aria-selected="true">방 채팅</button>
+</div>
+<div id="systemLog" class="log" role="tabpanel" aria-labelledby="systemTab" tabindex="0" hidden></div>
+<div id="roomPanel" role="tabpanel" aria-labelledby="roomTab">
+<div id="chatLog" class="log" role="log" aria-label="방 채팅 메시지" tabindex="0"></div>
+<form id="chatForm"><input id="chat" aria-label="채팅 메시지" placeholder="채팅 메시지" autocomplete="off" maxlength="240"><button type="submit">전송</button></form>
+</div>
+</section>
+</section>
+</main>
+</body>
 </html>
+
