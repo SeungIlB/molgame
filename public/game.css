@@ -148,4 +148,68 @@ button.primary:disabled { color: #858991; }
   button, select, input { min-height: 44px; padding-inline: 9px; }
   input, select { font-size: max(1rem, 16px); }
 }
+@media (display-mode: picture-in-picture) {
+  .shell { --gutter: 10px; }
+  .room-sidebar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-column: 1 / -1;
+    grid-row: auto;
+    padding-block: 8px;
+    gap: 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .room-invite { display: block; }
+  .room-invite h2 { margin-bottom: 2px; }
+  .room-links { margin-top: 4px; }
+  .room-roster #players {
+    display: block;
+    max-height: 58px;
+    overflow: auto;
+  }
+  .chat { margin: 0; }
+}
+@media (display-mode: picture-in-picture) and (min-width: 490px) {
+  .shell {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(300px, 1fr);
+    height: calc(100dvh - 39px);
+    align-content: stretch;
+  }
+  article {
+    min-height: 0;
+    padding-block: 8px;
+    overflow: auto;
+  }
+  #gameLog { flex: 1 1 0; min-height: 48px; height: auto; }
+  .chat {
+    grid-column: 2;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 8px var(--gutter) 8px 0;
+  }
+  #roomPanel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .chat .log { flex: 1 1 0; min-height: 0; height: auto; }
+  .chat form { flex: none; }
+}
+@media (display-mode: picture-in-picture) and (max-width: 489px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "room" "status" "log" "chat" "word" "actions" "settings";
+    gap: 6px;
+    padding: 0 var(--gutter) var(--gutter);
+  }
+  .room-sidebar { grid-area: room; padding-inline: 0; }
+  article { display: contents; }
+  .console-status { grid-area: status; }
+  #gameLog { grid-area: log; height: clamp(55px, 15svh, 112px); }
+  .chat { grid-area: chat; }
+  .chat .log { height: clamp(72px, 18svh, 145px); }
+  #wordForm { grid-area: word; }
+  .actions { grid-area: actions; }
+  #roomSettings { grid-area: settings; }
+}
 @media (prefers-reduced-motion: reduce) { .log p { animation: none; } }
