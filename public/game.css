@@ -58,6 +58,8 @@ header {
 }
 header strong { font-weight: normal; }
 header small { margin: auto 0 auto auto; color: var(--muted); text-align: end; }
+header button { align-self: center; white-space: nowrap; }
+#miniNotice { padding: var(--gutter); }
 .shell {
   display: grid;
   grid-template-columns: clamp(150px, 16vw, 190px) minmax(0, 1fr) clamp(260px, 30vw, 420px);
@@ -138,6 +140,10 @@ button.primary:disabled { color: #858991; }
   #lobbyForm input { width: 100%; }
   #roomSettings select { flex: 1 1 auto; }
   #readyStatus { flex-basis: 100%; }
+}
+@media (max-width: 360px) {
+  header { gap: 6px; }
+  .terminal-tab { min-width: 0; }
 }
 @media (pointer: coarse) {
   button, select, input { min-height: 44px; padding-inline: 9px; }

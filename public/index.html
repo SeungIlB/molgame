@@ -8,10 +8,11 @@
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=window"></script>
+<script type="module" src="/game.js?v=mini-window"></script>
 </head>
 <body>
-<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
+<div id="app">
+<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><button id="miniWindow" type="button" hidden>미니 창</button><small id="status" aria-live="polite">연결 대기</small></header>
 <main>
 <section id="lobby" aria-labelledby="title">
 <h1 id="title"><span aria-hidden="true">&gt; </span>친구와 몰래 즐기는 단어 게임</h1>
@@ -76,6 +77,8 @@
 </section>
 </section>
 </main>
+</div>
+<div id="miniNotice" hidden><p>molgame이 미니 창에서 실행 중입니다.</p><button id="restoreWindow" type="button">이 탭으로 돌아오기</button></div>
 </body>
 </html>
 

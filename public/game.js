@@ -1,4 +1,5 @@
-const $ = id => document.getElementById(id);
+let uiDocument = document;
+const $ = id => uiDocument.getElementById(id);
 const lobby = $('lobby');
 const shell = $('shell');
 const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
@@ -276,6 +277,47 @@ if (window.name !== gameWindowName) {
     else $('notice').textContent = '브라우저에서 새 창을 차단했습니다. 이 탭에서도 플레이할 수 있습니다.';
   };
 }
+const miniWindow = $('miniWindow');
+const pictureInPicture = window.documentPictureInPicture;
+if (pictureInPicture) {
+  const app = $('app');
+  const notice = $('miniNotice');
+  $('restoreWindow').onclick = () => pictureInPicture.window?.close();
+  miniWindow.hidden = false;
+  miniWindow.onclick = async () => {
+    miniWindow.disabled = true;
+    try {
+      const mini = await pictureInPicture.requestWindow({ width: 680, height: 680, disallowReturnToOpener: true });
+      const target = mini.document;
+      target.title = document.title;
+      target.documentElement.lang = document.documentElement.lang;
+      target.documentElement.style.colorScheme = 'dark';
+      const css = document.querySelector('link[rel="stylesheet"]');
+      const stylesheet = target.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = css.href;
+      target.head.append(stylesheet);
+      mini.addEventListener('pagehide', () => {
+        uiDocument = document;
+        document.body.prepend(app);
+        notice.hidden = true;
+        miniWindow.hidden = false;
+        openWindow.hidden = window.name === gameWindowName;
+      }, { once: true });
+      uiDocument = target;
+      target.body.append(app);
+      miniWindow.hidden = true;
+      openWindow.hidden = true;
+      notice.hidden = false;
+    } catch {
+      const message = '이 브라우저에서는 미니 창을 열 수 없습니다.';
+      if (session) system(message, 'error');
+      else $('notice').textContent = message;
+    } finally {
+      miniWindow.disabled = false;
+    }
+  };
+}
 $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');
@@ -304,7 +346,7 @@ $('leave').onclick = () => {
 };
 $('copy').onclick = async () => {
   try {
-    await navigator.clipboard.writeText(location.href);
+    await uiDocument.defaultView.navigator.clipboard.writeText(location.href);
     system('초대 링크가 복사되었습니다.');
   } catch {
     system('주소 표시줄에서 초대 링크를 복사하세요.', 'error');
