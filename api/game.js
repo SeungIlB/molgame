@@ -4,8 +4,9 @@ import { WebSocketServer } from 'ws';
 import { createStore } from '../store.js';
 import { wordchain } from '../wordchain.js';
 import { hunmin } from '../games/hunmin.js';
+import { typing } from '../games/typing.js';
 
-const games = { wordchain, hunmin };
+const games = { wordchain, hunmin, typing };
 const lease = 60_000;
 const rooms = new Map();
 const server = createServer((_req, res) => {

@@ -18,7 +18,11 @@
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
 <input id="code" aria-label="초대 코드" placeholder="초대 코드" maxlength="12" spellcheck="false">
 <button id="join" type="submit" class="primary">참가</button>
-<select id="gameType" aria-label="게임 종류"><option value="wordchain">끝말잇기</option><option value="hunmin">훈민정음</option></select>
+<select id="gameType" aria-label="게임 종류">
+<option value="wordchain">끝말잇기</option>
+<option value="hunmin">훈민정음</option>
+<option value="typing" data-race="true">타자 대결</option>
+</select>
 <select id="mode" aria-label="게임 모드"><option value="timed">30초 탈락</option><option value="friendly">친선</option></select>
 <button id="create" type="submit">방 만들기</button>
 </form>
