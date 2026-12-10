@@ -8,10 +8,10 @@
 <script type="module" src="/game.js"></script>
 </head>
 <body>
-<header><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong><small id="status" aria-live="polite">연결 대기</small></header>
+<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
 <main>
 <section id="lobby" aria-labelledby="title">
-<h1 id="title">끝말잇기</h1>
+<h1 id="title"><span aria-hidden="true">&gt; </span>끝말잇기</h1>
 <p class="muted">닉네임으로 방을 만들거나 초대 코드로 참가하세요.</p>
 <form id="lobbyForm" aria-describedby="notice">
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
@@ -31,7 +31,7 @@
 <button id="leave" type="button">방 나가기</button>
 </aside>
 <article>
-<div><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p></div>
+<div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p></div>
 <div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
 <form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 단어" placeholder="단어 입력" autocomplete="off" maxlength="20"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button></div>
@@ -44,7 +44,7 @@
 <div id="systemLog" class="log" role="tabpanel" aria-labelledby="systemTab" tabindex="0" hidden></div>
 <div id="roomPanel" role="tabpanel" aria-labelledby="roomTab">
 <div id="chatLog" class="log" role="log" aria-label="방 채팅 메시지" tabindex="0"></div>
-<form id="chatForm"><input id="chat" aria-label="채팅 메시지" placeholder="채팅 메시지" autocomplete="off" maxlength="240"><button type="submit">전송</button></form>
+<form id="chatForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="chat" aria-label="채팅 메시지" placeholder="채팅 메시지" autocomplete="off" maxlength="240"><button type="submit">전송</button></form>
 </div>
 </section>
 </section>
