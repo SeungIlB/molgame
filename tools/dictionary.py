@@ -1,5 +1,6 @@
 import argparse
 from collections import Counter
+from contextlib import closing
 import json
 from pathlib import Path
 import re
@@ -37,7 +38,7 @@ def build(source, corpus, output):
             frequencies.update(nouns(json.loads(path.read_text(encoding="utf-8-sig"))))
         if not words.intersection(frequencies):
             raise ValueError("No overlapping NNG entries in corpus")
-    with sqlite3.connect(output) as db:
+    with closing(sqlite3.connect(output)) as db, db:
         db.executescript("DROP TABLE IF EXISTS words; CREATE TABLE words (word TEXT PRIMARY KEY, initial TEXT NOT NULL, frequency INTEGER NOT NULL) WITHOUT ROWID; CREATE INDEX initials ON words(initial);")
         db.executemany("INSERT INTO words VALUES (?, ?, ?)", ((w, w[0], frequencies[w]) for w in sorted(words)))
     print(f"{len(words)} words; {len(words.intersection(frequencies))} corpus matches")
