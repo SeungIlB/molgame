@@ -1,0 +1,35 @@
+# molgame
+
+Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기입니다.
+
+## PowerShell에서 플레이
+
+Node.js 24를 설치하고 저장소에서 `npm.cmd ci`를 실행합니다. 로컬 서버는 별도 터미널에서 `npm.cmd start`로 시작합니다.
+
+```powershell
+npm.cmd run play -- ws://127.0.0.1:3000 create "하늘" timed
+npm.cmd run play -- ws://127.0.0.1:3000 join "바다" <초대코드>
+```
+
+`timed`는 한 턴에 30초이며 패스하거나 시간이 지나면 탈락합니다. `friendly`는 시간 제한 없이 진행합니다. 방장이 `/start`로 시작하고 `/end`로 라운드를 종료합니다. 단어를 그대로 입력하면 제출됩니다. `/chat 메시지`, `/pass`, `/help`, `/quit`도 사용할 수 있습니다.
+
+## 배포
+
+Vercel에서 이 저장소를 가져오고 Node.js 24와 Fluid Compute를 사용합니다. Redis 통합에서 TLS 연결 문자열을 받아 프로젝트 환경 변수 `REDIS_URL`에 등록합니다. 배포 후 CLI에 `wss://<프로젝트주소>/api/game`을 전달합니다. 로컬 서버는 기본적으로 루프백과 메모리 저장소를 사용합니다.
+
+배포 연결은 TLS로 보호됩니다. 서버는 단어 판정을 위해 입력을 읽고 최근 채팅 30개를 방 상태에 보관합니다. 방은 마지막 갱신 후 한 시간 동안 유지됩니다. 재접속 토큰은 실행 중인 CLI 메모리에만 보관합니다.
+
+## 단어 출처
+
+`words.sqlite`는 [국립국어원 한국어기초사전](https://krdict.korean.go.kr/)의 2019년 8월 2일자 자료에서 한글 명사 표제어를 추출한 자료입니다. 원본과 가공된 단어 데이터에는 [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/)이 적용됩니다. 원본 미러 커밋은 `e7249562dca526461a347eb2cc5a2e67a17c4488`입니다.
+
+```powershell
+git clone https://github.com/spellcheck-ko/korean-dict-nikl-krdict.git .dictionary-source
+git -C .dictionary-source checkout e7249562dca526461a347eb2cc5a2e67a17c4488
+python tools/dictionary.py .dictionary-source words.sqlite
+```
+
+[모두의 말뭉치](https://kli.korean.go.kr/boards/faqList.do)의 분석 JSON을 이용할 수 있는 경우, 생성 명령에 `--approved-corpus <폴더>`를 추가하면 일반명사 빈도를 시작 단어 우선순위에 반영합니다. 외부에 제공하는 데이터에 반영하려면 국립국어원의 결과물 공개 승인이 필요합니다.
+
+게임 규칙은 `wordchain.js`에 있고 방, 채팅, 전송은 `api/game.js`에서 관리합니다. 후속 게임은 같은 규칙 인터페이스를 구현하고 게임 목록과 방 생성 입력에 등록합니다.
+

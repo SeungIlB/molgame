@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import WebSocket from 'ws';
+import server from './api/game.js';
+import { wordchain } from './wordchain.js';
+
+test('both modes, dictionary validation and timed elimination', () => {
+  const game = wordchain.start('timed', ['a', 'b'], 0);
+  assert.throws(() => wordchain.submit(game, 'b', 'word', '', 1), /차례/);
+  assert.throws(() => wordchain.submit(game, 'a', 'word', 'xyz', 1), /사전/);
+  assert.throws(() => wordchain.submit(game, 'a', 'word', game.words[0], 1), /이미/);
+  const db = new DatabaseSync('words.sqlite', { readOnly: true });
+  const next = db.prepare('SELECT word FROM words WHERE initial = ? AND word <> ? LIMIT 1').get(game.words[0].at(-1), game.words[0]).word;
+  db.close();
+  wordchain.submit(game, 'a', 'word', next, 1);
+  assert.equal(game.words.at(-1), next);
+  const timed = wordchain.start('timed', ['a', 'b'], 0);
+  wordchain.tick(timed, 30_000);
+  assert.equal(timed.winner, 'b');
+  const friendly = wordchain.start('friendly', ['a', 'b'], 0);
+  wordchain.submit(friendly, 'a', 'pass', '', 1);
+  assert.equal(friendly.turn, 1);
+  assert.equal(friendly.deadline, null);
+});
+
+test('eight seats, over-capacity refusal, chat broadcast and reconnect', async t => {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const clients = [];
+  t.after(async () => {
+    for (const socket of clients) socket.terminate();
+    await new Promise(resolve => server.close(resolve));
+  });
+  async function client() {
+    const socket = new WebSocket('ws://127.0.0.1:' + server.address().port + '/api/game');
+    clients.push(socket);
+    const messages = [];
+    socket.on('message', raw => messages.push(JSON.parse(raw)));
+    await once(socket, 'open');
+    return {
+      socket,
+      send: message => socket.send(JSON.stringify(message)),
+      async find(predicate) {
+        for (let i = 0; i < 100; i++) {
+          const result = messages.find(predicate);
+          if (result) return result;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert.fail('Expected WebSocket event');
+      },
+    };
+  }
+  const host = await client();
+  host.send({ type: 'create', name: '방장', mode: 'friendly' });
+  const { code } = await host.find(message => message.type === 'joined');
+  const members = await Promise.all(Array.from({ length: 7 }, (_, i) => client().then(async peer => {
+    peer.send({ type: 'join', name: '참가자' + i, code });
+    const session = await peer.find(message => message.type === 'joined');
+    return { peer, ...session };
+  })));
+  await host.find(message => message.players?.length === 8);
+  const overflow = await client();
+  overflow.send({ type: 'join', name: '추가', code });
+  assert.match((await overflow.find(message => message.type === 'error')).message, /가득/);
+  members[0].peer.send({ type: 'chat', value: '안녕하세요' });
+  const chat = await host.find(message => message.chat?.[0]?.value === '안녕하세요');
+  assert.ok(chat.players.every(player => !('token' in player)));
+  members[0].peer.socket.close();
+  const replacement = await client();
+  replacement.send({ type: 'join', name: '참가자0', code, token: members[0].token });
+  assert.equal((await replacement.find(message => message.type === 'joined')).id, members[0].id);
+});
+

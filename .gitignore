@@ -1,0 +1,6 @@
+node_modules/
+.dictionary-source/
+.vercel/
+.env*
+__pycache__/
+
