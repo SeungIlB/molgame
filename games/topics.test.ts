@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { topics } from './topics.ts';
+import { newTopicVocabulary } from './topic-vocabulary.ts';
 
 test('topic answers are category-specific, unique and independent of word endings', () => {
   const game = topics.start('timed', ['a', 'b'], 100);
@@ -57,4 +58,20 @@ test('instruments accept common names and spacing without counting aliases twice
   topics.submit(game, 'b', 'word', '일렉트릭 기타', 3);
   topics.submit(game, 'a', 'word', '드럼 세트', 4);
   assert.deepEqual(game.words, ['베이스', '일렉기타', '드럼']);
+});
+
+test('expanded topic lists have playable answers and dinosaur aliases count once', () => {
+  for (const [difficulty, vocabulary] of Object.entries(newTopicVocabulary)) {
+    assert.equal(Object.keys(vocabulary).length, 5);
+    for (const [topic, words] of Object.entries(vocabulary)) {
+      const game = topics.start('timed', ['a', 'b'], 0, { topicsDifficulty: difficulty as keyof typeof newTopicVocabulary });
+      game.prompt = '주제 ' + topic;
+      const answer = words.split(' ')[0];
+      topics.submit(game, 'a', 'word', topic === '공룡 이름' ? '티 렉스' : answer, 1);
+      assert.equal(game.words[0], answer);
+      if (topic === '공룡 이름') {
+        assert.throws(() => topics.submit(game, 'b', 'word', '티라노', 2), /이미/);
+      }
+    }
+  }
 });

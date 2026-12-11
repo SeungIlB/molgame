@@ -1,5 +1,6 @@
 import { DIFFICULTY } from '../shared/constants.ts';
 import { createPromptTurns } from './prompt-turns.ts';
+import { DINOSAUR_TOPIC, newTopicVocabulary } from './topic-vocabulary.ts';
 
 const vocabulary = {
   과일: '사과 배 딸기 포도 수박 참외 자두 복숭아 살구 매실 감 귤 오렌지 레몬 라임 자몽 파인애플 멜론 망고 바나나 키위 블루베리 체리 석류 무화과 유자 코코넛 리치 구아바 모과 대추 장미사과 천도복숭아 백도 황도 샤인머스캣 청포도 머루 다래 산딸기 복분자 크랜베리 라즈베리 블랙베리 두리안 망고스틴 람부탄 용과 패션프루트 파파야 아보카도 금귤 한라봉 천혜향 레드향 용안 포멜로 스타프루트',
@@ -39,11 +40,13 @@ const advancedVocabulary = {
 };
 const promptPrefix = '주제 ';
 const promptPools = {
-  [DIFFICULTY.EASY]: ['과일', '동물', '채소', '문구', '가구'],
-  [DIFFICULTY.NORMAL]: [...Object.keys(vocabulary), '학교 교과'],
-  [DIFFICULTY.HARD]: ['현악기', '광물', '기상 현상', '전통 건축 부재', ...Object.keys(advancedVocabulary)],
+  [DIFFICULTY.EASY]: ['과일', '동물', '채소', '문구', '가구', ...Object.keys(newTopicVocabulary[DIFFICULTY.EASY])],
+  [DIFFICULTY.NORMAL]: [...Object.keys(vocabulary), '학교 교과', ...Object.keys(newTopicVocabulary[DIFFICULTY.NORMAL])],
+  [DIFFICULTY.HARD]: ['현악기', '광물', '기상 현상', '전통 건축 부재', ...Object.keys(advancedVocabulary),
+    ...Object.keys(newTopicVocabulary[DIFFICULTY.HARD])],
 };
-const prompts = new Map(Object.entries({ ...vocabulary, ...additionalVocabulary, ...advancedVocabulary }).map(([topic, words]) => [
+const newVocabulary = Object.assign({}, ...Object.values(newTopicVocabulary)) as Record<string, string>;
+const prompts = new Map(Object.entries({ ...vocabulary, ...additionalVocabulary, ...advancedVocabulary, ...newVocabulary }).map(([topic, words]) => [
   promptPrefix + topic, new Set(words.split(' ')),
 ]));
 const instrumentPrompts = new Set(
@@ -57,10 +60,20 @@ const instrumentAliases = new Map([
   ['템버린', '탬버린'], ['캐스터넷', '캐스터네츠'], ['섹소폰', '색소폰'],
 ]);
 
+const dinosaurPrompt = promptPrefix + DINOSAUR_TOPIC;
+const dinosaurAliases = new Map([
+  ['티라노', '티라노사우루스'], ['티렉스', '티라노사우루스'], ['티라노사우루스렉스', '티라노사우루스'],
+  ['트리케라', '트리케라톱스'], ['스테고', '스테고사우루스'], ['브라키오', '브라키오사우루스'],
+  ['벨로시랩터', '벨로키랍토르'], ['벨로키랩터', '벨로키랍토르'], ['벨로시랍토르', '벨로키랍토르'],
+  ['안킬로', '안킬로사우루스'], ['스피노', '스피노사우루스'], ['알로', '알로사우루스'],
+]);
+const spacedTopics = new Set(Object.keys(newVocabulary).map(topic => promptPrefix + topic));
+
 function normalizeTopicAnswer(word: string, prompt: string) {
-  if (!instrumentPrompts.has(prompt)) return word;
+  const aliases = prompt === dinosaurPrompt ? dinosaurAliases : instrumentPrompts.has(prompt) ? instrumentAliases : undefined;
+  if (!aliases && !spacedTopics.has(prompt)) return word;
   const compact = word.replace(/\s+/gu, '');
-  return instrumentAliases.get(compact) ?? compact;
+  return aliases?.get(compact) ?? compact;
 }
 
 export const topics = createPromptTurns(prompts, '이 주제의 등록 단어를 입력하세요.', options =>
