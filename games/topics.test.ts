@@ -40,3 +40,11 @@ test('hard topics avoid reusing the previous topic', () => {
     assert.notEqual(next.prompt, first.prompt);
   }
 });
+
+test('mineral topic accepts familiar native metal names', () => {
+  const game = topics.start('timed', ['a', 'b'], 0, { topicsDifficulty: 'hard' });
+  game.prompt = '주제 광물';
+  topics.submit(game, 'a', 'word', '철', 1);
+  topics.submit(game, 'b', 'word', '구리', 2);
+  assert.deepEqual(game.words, ['철', '구리']);
+});
