@@ -98,6 +98,7 @@ function connect() {
     lastGame = summary;
     const playerName = (id: string) => players.find(player => player.id === id)?.name ?? TEXT.FORMER_PLAYER;
     print(`참가 ${players.length}/${MAX_PLAYERS}  ${players.map(player => player.name + (player.id === host ? ' (방장)' : game?.active ? '' : player.ready ? ' (준비)' : ' (대기)')).join(', ')}`);
+    print(players.map(player => player.name + ' ' + (player.wins ?? 0) + TEXT.WINS_SUFFIX).join(' · '));
     if (game?.active) {
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
       const word = game.words.at(-1);

@@ -30,16 +30,24 @@ function snapshot(state: Room): Snapshot {
   const initials = lastWord && rules.allowedInitials?.(lastWord);
   const view = rules.view ? rules.view(game) : game?.simultaneous ? null : game;
   return { type: MESSAGE.STATE, ...rest, game: view && !view.simultaneous && initials ? { ...view, initials } : view,
-    players: players.map(({ id, name, ready }) => ({ id, name, ready: ready === true })) };
+    players: players.map(({ id, name, ready, wins }) => ({ id, name, ready: ready === true, wins: wins ?? 0 })) };
+}
+
+function recordWin(room: Room, wasActive: boolean) {
+  if (!wasActive || !room.game || room.game.active || !room.game.winner) return;
+  const winner = room.players.find(player => player.id === room.game?.winner);
+  if (winner) winner.wins = (winner.wins ?? 0) + 1;
 }
 function sweep(room: Room, now: number) {
   const rules = games[room.gameId];
+  const wasActive = room.game?.active === true;
   const expired = room.players.filter(player => player.until <= now);
   room.players = room.players.filter(player => player.until > now);
   for (const player of expired) rules.leave(room.game, player.id, now);
   if (!room.players.some(player => player.id === room.host)) room.host = room.players[0]?.id ?? null;
   const elapsed = room.game?.active && room.game.deadline && room.game.deadline <= now;
   rules.tick(room.game, now);
+  recordWin(room, wasActive);
   return expired.length > 0 || elapsed;
 }
 
@@ -97,6 +105,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
     await update(session.code, room => {
       if (!room) throw Error(ERROR_MESSAGE.ROOM_EXPIRED);
       const changed = sweep(room, now);
+      const wasActive = room.game?.active === true;
       const player = room.players.find(item => item.token === session.token);
       if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
       if (type === MESSAGE.TICK && !changed && now - renewed < RENEW_INTERVAL_MS) return null;
@@ -156,6 +165,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
           break;
         default: throw Error(ERROR_MESSAGE.UNKNOWN_COMMAND);
       }
+      recordWin(room, wasActive);
       if (type !== MESSAGE.QUIT) player.until = now + LEASE_MS;
       return room;
     });

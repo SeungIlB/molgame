@@ -223,6 +223,10 @@ function render(message: Snapshot, participantId: string) {
     $('players').replaceChildren(...players.map(player => {
       const item = document.createElement('li');
       item.textContent = player.name + (player.id === host ? TEXT.HOST_SUFFIX : game?.active ? '' : player.ready ? TEXT.READY_SUFFIX : TEXT.WAITING_SUFFIX);
+      const wins = document.createElement('small');
+      wins.className = 'muted';
+      wins.textContent = ' · ' + (player.wins ?? 0) + TEXT.WINS_SUFFIX;
+      item.append(wins);
       if (player.id === current) item.className = 'current';
       return item;
     }));

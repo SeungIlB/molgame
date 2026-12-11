@@ -52,6 +52,7 @@ export interface Player {
   id: string;
   name: string;
   ready: boolean;
+  wins?: number;
 }
 
 export interface ChatMessage {

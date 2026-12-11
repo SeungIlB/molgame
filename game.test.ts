@@ -212,4 +212,27 @@ test('room capacity, chat, host settings and reconnect', async t => {
   const replacement = await client();
   replacement.send({ type: 'join', name: '참가자0', code, token: members[0].token });
   assert.equal((await replacement.find('joined')).id, members[0].id);
+
+  const scoreHost = await client();
+  scoreHost.send({ type: 'create', name: '전적방장', mode: 'timed' });
+  const scoreRoom = await scoreHost.find('joined');
+  const scoreGuest = await client();
+  scoreGuest.send({ type: 'join', name: '전적참가', code: scoreRoom.code });
+  const scoreMember = await scoreGuest.find('joined');
+  scoreGuest.send({ type: 'ready', ready: true });
+  await scoreHost.find('state', state => state.players.some(player => player.ready));
+  scoreHost.send({ type: 'start' });
+  const first = await scoreHost.find('state', state => state.game?.active === true);
+  scoreHost.send({ type: 'pass' });
+  const completed = await scoreGuest.find('state', state => state.version > first.version && state.game?.winner === scoreMember.id);
+  assert.equal(completed.players.find(player => player.id === scoreMember.id)?.wins, 1);
+  scoreGuest.send({ type: 'ready', ready: true });
+  await scoreHost.find('state', state => state.version > completed.version && state.players.some(player => player.ready));
+  scoreHost.send({ type: 'start' });
+  const second = await scoreHost.find('state', state => state.version > completed.version && state.game?.active === true);
+  scoreHost.send({ type: 'end' });
+  const cancelled = await scoreGuest.find('state', state => state.version > second.version && state.game?.active === false);
+  assert.equal(cancelled.game?.winner, null);
+  assert.equal(cancelled.players.find(player => player.id === scoreMember.id)?.wins, 1);
+  assert.equal(cancelled.players.find(player => player.id === scoreRoom.id)?.wins, 0);
 });

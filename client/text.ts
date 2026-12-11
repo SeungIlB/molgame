@@ -28,6 +28,7 @@ export const TEXT = {
   TURN_SUFFIX: '님 차례',
   NEXT_QUESTION_PREFIX: '다음 문제 · ',
   WINNER_SUFFIX: '님 승리',
+  WINS_SUFFIX: '승',
   CANCEL_READY: '준비 취소',
   READY: '준비',
   READY_COUNT_PREFIX: '준비 ',
