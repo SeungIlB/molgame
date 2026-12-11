@@ -48,3 +48,13 @@ test('mineral topic accepts familiar native metal names', () => {
   topics.submit(game, 'b', 'word', '구리', 2);
   assert.deepEqual(game.words, ['철', '구리']);
 });
+
+test('instruments accept common names and spacing without counting aliases twice', () => {
+  const game = topics.start('timed', ['a', 'b'], 0);
+  game.prompt = '주제 악기';
+  topics.submit(game, 'a', 'word', '베이스 기타', 1);
+  assert.throws(() => topics.submit(game, 'b', 'word', '베이스', 2), /이미/);
+  topics.submit(game, 'b', 'word', '일렉트릭 기타', 3);
+  topics.submit(game, 'a', 'word', '드럼 세트', 4);
+  assert.deepEqual(game.words, ['베이스', '일렉기타', '드럼']);
+});
