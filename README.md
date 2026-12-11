@@ -19,6 +19,12 @@ Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기�
 - **자음퀴즈**에서는 초성과 설명을 보고 정답 하나를 맞힙니다. 5문제이며, 문제당 20초 안에 먼저 맞힌 사람이 1점을 얻습니다.
 - **단어 대결**에서는 방장이 고른 난이도에 따라 주제가 출제됩니다. 쉬움에는 과일·분식 메뉴·직업 등 10개, 보통에는 악기·한국 도시·세계 나라 등 12개, 어려움에는 광물·공룡 이름·태양계 탐사선 등 21개 주제가 있습니다. 같은 방에서는 직전 주제를 건너뜁니다. 주제마다 등록된 단어 목록을 기준으로 판정합니다.
 
+### 정답 제보
+
+끝말잇기, 훈민정음, 단어 대결에서 제보한 단어는 [공개 GitHub Issues](https://github.com/SeungIlB/molgame/issues)에 등록됩니다. 게임 종류와 해당 주제 또는 초성만 단어와 함께 전송합니다.
+
+배포 시 `SeungIlB/molgame` 저장소에만 접근할 수 있고 **Issues: Read and write** 권한을 가진 fine-grained 토큰을 Vercel Production의 `GITHUB_REPORT_TOKEN`에 추가한 뒤 재배포합니다.
+
 ## PowerShell에서 플레이
 
 온라인 참가자는 [molgame.mjs](https://molgame.vercel.app/molgame.mjs) 파일과 Node.js 24가 필요합니다. 다운로드한 폴더에서 `node .\molgame.mjs join "닉네임" 초대코드`를 실행합니다.

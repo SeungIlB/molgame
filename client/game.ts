@@ -7,11 +7,11 @@ import type {
 type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
-type Elements = Record<'name' | 'word' | 'chat' | 'roomTechnicalWords', HTMLInputElement>
+type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
   & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
-  & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm', HTMLFormElement>
+  & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
   & Record<'join' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
-    'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab', HTMLButtonElement>
+    'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
     'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
@@ -114,6 +114,15 @@ function send(message: RoomCommand) {
 function action(message: RoomCommand) {
   if (!send(message)) system(TEXT.RESTORING_CONNECTION, 'error');
 }
+function setReportForm(open: boolean) {
+  $('reportForm').hidden = !open;
+  $('reportWord').setAttribute('aria-expanded', String(open));
+}
+
+function reportTopic(snapshot: Snapshot | null | undefined) {
+  return snapshot?.game && !snapshot.game.simultaneous ? snapshot.game.prompt : undefined;
+}
+
 function disconnect(text: string) {
   clearTimeout(retry);
   if (session || request?.type === MESSAGE.JOIN && request.token) writeResume(null);
@@ -122,6 +131,9 @@ function disconnect(text: string) {
   const old = socket;
   socket = null;
   old?.close();
+  setReportForm(false);
+  $('reportValue').value = '';
+  $('sendReport').disabled = false;
   $('status').textContent = TEXT.WAITING_FOR_CONNECTION;
   shell.hidden = true;
   lobby.hidden = false;
@@ -142,6 +154,7 @@ function connect() {
   ws.onclose = ({ code }) => {
     clearTimeout(handshake);
     if (socket !== ws) return;
+    $('sendReport').disabled = false;
     if (code === SESSION_REPLACED) return disconnect(TEXT.SESSION_REPLACED);
     if (!session && !(entry.type === MESSAGE.JOIN && entry.token)) return disconnect(TEXT.CONNECTION_FAILED);
     reconnectSince ??= Date.now();
@@ -152,6 +165,15 @@ function connect() {
   ws.onmessage = event => {
     if (socket !== ws) return;
     const message: ServerMessage = JSON.parse(event.data);
+    if (message.type === MESSAGE.WORD_REPORT_RESULT) {
+      $('sendReport').disabled = false;
+      if (message.ok) {
+        setReportForm(false);
+        $('reportValue').value = '';
+      }
+      system(message.message, message.ok ? 'system' : 'error');
+      return;
+    }
     if (message.type === MESSAGE.ERROR) {
       if (!session || reconnectSince) disconnect(message.message);
       else system(message.message, 'error');
@@ -185,6 +207,13 @@ function render(message: Snapshot, participantId: string) {
   state = message;
   const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
+  const topic = reportTopic(message);
+  const canReport = gameId === GAME_ID.WORDCHAIN || !!topic && (gameId === GAME_ID.TOPICS || gameId === GAME_ID.HUNMIN);
+  $('reportWord').hidden = !canReport;
+  if (!canReport || previous?.gameId !== gameId || reportTopic(previous) !== topic) {
+    setReportForm(false);
+    $('reportValue').value = '';
+  }
   const technicalWords = message.technicalWords === true;
   const quiz = gameId === GAME_ID.QUIZ;
   const difficulty = (quiz ? message.quizDifficulty : message.topicsDifficulty) ?? DIFFICULTY.NORMAL;
@@ -395,6 +424,21 @@ $('wordForm').onsubmit = event => {
   const field = $('word');
   const game = state?.game;
   if (field.value.trim() && send({ type: MESSAGE.WORD, value: field.value, round: game?.simultaneous ? game.round : undefined })) field.value = '';
+};
+$('reportWord').onclick = () => {
+  const open = $('reportForm').hidden === true;
+  setReportForm(open);
+  if (open) $('reportValue').focus();
+};
+$('reportForm').onsubmit = event => {
+  event.preventDefault();
+  const value = $('reportValue').value.trim();
+  if (!state || !value || $('sendReport').disabled) return;
+  if (!send({ type: MESSAGE.REPORT_WORD, value, gameId: state.gameId, topic: reportTopic(state) })) {
+    system(TEXT.RESTORING_CONNECTION, 'error');
+    return;
+  }
+  $('sendReport').disabled = true;
 };
 $('chatForm').onsubmit = event => {
   event.preventDefault();

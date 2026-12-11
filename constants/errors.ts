@@ -1,4 +1,9 @@
 export const ERROR_MESSAGE = {
+  REPORT_UNAVAILABLE: '정답 제보가 아직 연결되지 않았습니다.',
+  REPORT_INVALID_WORD: '제보할 단어는 1~40자의 문자, 숫자, 공백 및 붙임표로 입력하세요.',
+  REPORT_NO_CONTEXT: '문제가 표시된 단어 대결·훈민정음 또는 끝말잇기 방에서 제보할 수 있습니다.',
+  REPORT_LIMIT: '이미 접수된 단어이거나 제보가 많습니다. 잠시 뒤 다시 시도해 주세요.',
+  REPORT_FAILED: '정답 제보를 접수하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
   ROOM_REQUIRED: '방을 먼저 선택하세요.',
   INVALID_NAME: '닉네임은 1~20자의 문자, 숫자, 공백을 사용하세요.',
   INVALID_INVITE_CODE: '초대 코드가 올바르지 않습니다.',

@@ -28,7 +28,11 @@ export const MESSAGE = {
   STATE: 'state',
   JOINED: 'joined',
   ERROR: 'error',
+  REPORT_WORD: 'reportWord',
+  WORD_REPORT_RESULT: 'wordReportResult',
 } as const;
+
+export const MAX_REPORT_WORD_LENGTH = 40;
 
 export const GAME_PATH = '/api/game';
 export const PRODUCTION_ORIGIN = 'https://molgame.vercel.app';

@@ -89,7 +89,8 @@ export interface ResumeSession {
   token: string;
 }
 
-export type ServerMessage = Snapshot | Joined | { type: typeof MESSAGE.ERROR; message: string };
+export type ServerMessage = Snapshot | Joined | { type: typeof MESSAGE.ERROR; message: string } |
+  { type: typeof MESSAGE.WORD_REPORT_RESULT; ok: boolean; message: string };
 
 export interface GameSelection extends GameOptions {
   gameId: GameId;
@@ -104,6 +105,7 @@ export type RoomCommand =
   | { type: typeof MESSAGE.TICK | typeof MESSAGE.QUIT | typeof MESSAGE.START | typeof MESSAGE.END | typeof MESSAGE.PASS }
   | { type: typeof MESSAGE.READY; ready: boolean }
   | { type: typeof MESSAGE.CHAT; value: string }
+  | { type: typeof MESSAGE.REPORT_WORD; value: string; gameId: GameId; topic?: string }
   | { type: typeof MESSAGE.WORD; value: string; round?: number }
   | ({ type: typeof MESSAGE.CONFIGURE; gameId: GameId } & Partial<GameSelection>);
 

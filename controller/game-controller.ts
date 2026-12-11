@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createRoomRepository } from '../repository/room-repository.ts';
 import { createRoomService } from '../service/impl/room-service.ts';
+import { createWordReportService, REPORT_RECEIVED } from '../service/impl/word-report-service.ts';
 import type { IncomingMessage, Room, RoomSession } from '../models/room.ts';
 import type { ServerMessage } from '../shared/protocol.d.ts';
 
@@ -45,9 +46,11 @@ function snapshot(ws: GameSocket, state: Room) {
   ws.version = state.version;
   send(ws, service.snapshot(state));
 }
-const service = createRoomService(createRoomRepository((code, state) => {
+const repository = createRoomRepository((code, state) => {
   for (const ws of rooms.get(code) ?? []) snapshot(ws, state);
-}));
+});
+const service = createRoomService(repository.update);
+const reportWord = createWordReportService(service.read, repository.reserveReport);
 
 function detach(ws: GameSocket) {
   const code = ws.session?.code;
@@ -71,6 +74,16 @@ async function dispatch(ws: GameSocket, message: IncomingMessage) {
     send(ws, { type: MESSAGE.JOINED, ...session });
     const latest = await service.read(session.code);
     if (latest) snapshot(ws, latest);
+    return;
+  }
+  if (message.type === MESSAGE.REPORT_WORD) {
+    try {
+      await reportWord(ws.session, message.value, message.gameId, message.topic, now);
+      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: true, message: REPORT_RECEIVED });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : '';
+      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: false, message: /[가-힣]/.test(detail) ? detail : ERROR_MESSAGE.REPORT_FAILED });
+    }
     return;
   }
   await service.dispatch(ws.session, message, ws.renewed, now);
