@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { QUIZ_DIFFICULTY } from '../shared/constants.ts';
+import { DIFFICULTY } from '../shared/constants.ts';
 import { quiz } from './quiz.ts';
 
 test('quiz publishes a clue without exposing its answer until solved', () => {
@@ -17,7 +17,7 @@ test('quiz publishes a clue without exposing its answer until solved', () => {
 
 test('quiz difficulty pools are distinct and consecutive games avoid repeats', () => {
   const seen = new Set<number>();
-  for (const quizDifficulty of Object.values(QUIZ_DIFFICULTY)) {
+  for (const quizDifficulty of Object.values(DIFFICULTY)) {
     const first = quiz.start('race', ['a', 'b'], 0, { quizDifficulty });
     const next = quiz.start('race', ['a', 'b'], 0, { quizDifficulty, previousDeck: first.deck });
     assert.equal(first.deck.length, 5);

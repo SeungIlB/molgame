@@ -1,4 +1,4 @@
-import { QUIZ_DIFFICULTY } from '../shared/constants.ts';
+import { DIFFICULTY } from '../shared/constants.ts';
 import { createRace } from './race.ts';
 
 const easyClues = [
@@ -79,9 +79,9 @@ const questions = clues.map(([hint, answer]) => {
 const normalStart = easyClues.length;
 const hardStart = normalStart + normalClues.length;
 export const quiz = createRace(questions, 20_000, '정답이 아닙니다. 초성과 힌트를 다시 확인하세요.', options => {
-  const difficulty = options?.quizDifficulty ?? QUIZ_DIFFICULTY.NORMAL;
-  const start = difficulty === QUIZ_DIFFICULTY.EASY ? 0 : difficulty === QUIZ_DIFFICULTY.HARD ? hardStart : normalStart;
-  const length = difficulty === QUIZ_DIFFICULTY.EASY ? easyClues.length :
-    difficulty === QUIZ_DIFFICULTY.HARD ? hardClues.length : normalClues.length;
+  const difficulty = options?.quizDifficulty ?? DIFFICULTY.NORMAL;
+  const start = difficulty === DIFFICULTY.EASY ? 0 : difficulty === DIFFICULTY.HARD ? hardStart : normalStart;
+  const length = difficulty === DIFFICULTY.EASY ? easyClues.length :
+    difficulty === DIFFICULTY.HARD ? hardClues.length : normalClues.length;
   return Array.from({ length }, (_, index) => start + index);
 });

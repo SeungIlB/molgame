@@ -1,13 +1,14 @@
-import type { GAME_ID, MESSAGE, QUIZ_DIFFICULTY, ROOM_MODE } from './constants.ts';
+import type { GAME_ID, MESSAGE, DIFFICULTY, ROOM_MODE } from './constants.ts';
 export type GameId = typeof GAME_ID[keyof typeof GAME_ID];
 export type TurnMode = Exclude<RoomMode, typeof ROOM_MODE.RACE>;
 export type RoomMode = typeof ROOM_MODE[keyof typeof ROOM_MODE];
 export type AnswerAction = typeof MESSAGE.WORD | typeof MESSAGE.PASS;
 
-export type QuizDifficulty = typeof QUIZ_DIFFICULTY[keyof typeof QUIZ_DIFFICULTY];
+export type GameDifficulty = typeof DIFFICULTY[keyof typeof DIFFICULTY];
 
 export interface GameOptions {
-  quizDifficulty?: QuizDifficulty;
+  quizDifficulty?: GameDifficulty;
+  topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;
 }
 
@@ -69,7 +70,8 @@ export interface Snapshot {
   chat: ChatMessage[];
   chatId: number;
   version: number;
-  quizDifficulty?: QuizDifficulty;
+  quizDifficulty?: GameDifficulty;
+  topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;
 }
 

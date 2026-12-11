@@ -1,3 +1,4 @@
+import { DIFFICULTY } from '../shared/constants.ts';
 import { createPromptTurns } from './prompt-turns.ts';
 
 const vocabulary = {
@@ -8,7 +9,23 @@ const vocabulary = {
   탈것: '자동차 버스 기차 지하철 전철 택시 트럭 승용차 승합차 구급차 소방차 경찰차 자전거 오토바이 비행기 헬리콥터 배 보트 요트 여객선 잠수함 전동차 트램 경운기 트랙터 썰매 카누 카약',
   운동: '축구 야구 농구 배구 테니스 탁구 배드민턴 수영 육상 마라톤 유도 태권도 검도 레슬링 권투 펜싱 사격 양궁 체조 역도 볼링 골프 스키 스케이트 승마 조정 럭비 핸드볼 하키 사이클',
 };
-const prompts = new Map(Object.entries(vocabulary).map(([topic, words]) => [
-  '주제 ' + topic, new Set(words.split(' ')),
+const additionalVocabulary = {
+  '문구': '연필 볼펜 만년필 샤프 지우개 자 각도기 컴퍼스 스테이플러 클립 테이프 풀 가위 칼 공책 수첩 노트 색연필 크레파스 붓 먹 벼루 형광펜 마커 수정테이프',
+  '가구': '의자 책상 침대 소파 탁자 식탁 장롱 옷장 서랍장 책장 진열장 신발장 찬장 화장대 협탁 벤치 선반 행거 수납장 좌탁',
+  '학교 교과': '국어 수학 영어 과학 사회 역사 지리 물리 화학 생물 지구과학 미술 음악 체육 도덕 윤리 경제 기술 가정 정보 중국어 일본어 한문',
+  '현악기': '바이올린 비올라 첼로 콘트라베이스 기타 만돌린 밴조 우쿨렐레 류트 하프 가야금 거문고 해금 아쟁 비파 월금 시타르 얼후 산투르 덜시머 발랄라이카',
+  '광물': '석영 장석 운모 방해석 형석 황철석 자철석 적철석 방연석 섬아연석 황동석 흑연 활석 석고 감람석 각섬석 휘석 고령석 공작석 아주라이트 강옥 석류석 전기석 남정석',
+  '기상 현상': '안개 서리 이슬 무지개 우박 번개 천둥 소나기 폭설 태풍 토네이도 신기루 채운 햇무리 달무리 상고대 황사 열대야 꽃샘추위 진눈깨비 눈보라 돌풍 스콜',
+  '전통 건축 부재': '기둥 주춧돌 보 대들보 도리 서까래 추녀 부연 창방 평방 공포 주두 소로 첨차 살미 활주 인방 문지방 문설주 마룻대 용마루 내림마루 귀마루',
+};
+const promptPrefix = '주제 ';
+const promptPools = {
+  [DIFFICULTY.EASY]: ['과일', '동물', '채소', '문구', '가구'],
+  [DIFFICULTY.NORMAL]: [...Object.keys(vocabulary), '학교 교과'],
+  [DIFFICULTY.HARD]: ['현악기', '광물', '기상 현상', '전통 건축 부재'],
+};
+const prompts = new Map(Object.entries({ ...vocabulary, ...additionalVocabulary }).map(([topic, words]) => [
+  promptPrefix + topic, new Set(words.split(' ')),
 ]));
-export const topics = createPromptTurns(prompts, '이 주제의 등록 단어를 입력하세요.');
+export const topics = createPromptTurns(prompts, '이 주제의 등록 단어를 입력하세요.', options =>
+  promptPools[options?.topicsDifficulty ?? DIFFICULTY.NORMAL].map(topic => promptPrefix + topic));

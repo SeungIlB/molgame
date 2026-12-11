@@ -2,15 +2,17 @@ import { ERROR_MESSAGE } from '../constants/errors.ts';
 import { MESSAGE, NORMALIZATION, ROOM_MODE } from '../shared/constants.ts';
 import { advance, advanceAfterAnswer, finish, turnDeadline, wordchain } from '../wordchain.ts';
 import type { GameRules } from '../models/room.ts';
-import type { TurnMode, TurnRound } from '../shared/protocol.d.ts';
+import type { GameOptions, TurnMode, TurnRound } from '../shared/protocol.d.ts';
 
-export function createPromptTurns(prompts: Map<string, Set<string>>, invalidMessage: string): GameRules<TurnRound, TurnMode> {
+export function createPromptTurns(prompts: Map<string, Set<string>>, invalidMessage: string,
+    promptPool = (_options?: GameOptions) => [...prompts.keys()]): GameRules<TurnRound, TurnMode> {
   return {
     tick: wordchain.tick,
     leave: wordchain.leave,
     end: finish,
-    start(mode, ids, now) {
-      const prompt = [...prompts.keys()][Math.floor(Math.random() * prompts.size)];
+    start(mode, ids, now, options) {
+      const available = promptPool(options);
+      const prompt = available[Math.floor(Math.random() * available.length)];
       return { active: true, mode, order: ids, turn: 0, words: [], prompt,
         deadline: turnDeadline(mode, now), winner: null };
     },

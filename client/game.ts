@@ -1,20 +1,20 @@
 import { TEXT } from './text.ts';
-import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, QUIZ_DIFFICULTY, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
+import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import type {
-  GameId, Joined, JoinRequest, QuizDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
+  GameId, Joined, JoinRequest, GameDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
 
 type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'roomTechnicalWords', HTMLInputElement>
-  & Record<'roomMode' | 'roomGameType' | 'roomQuizDifficulty', HTMLSelectElement>
+  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm', HTMLFormElement>
   & Record<'join' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'quizDifficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
+    'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
 
 type DocumentPictureInPicture = {
   readonly window: Window | null;
@@ -34,7 +34,7 @@ let invite = inviteParam && INVITE_CODE.test(inviteParam) ? inviteParam : undefi
 const resumeKey = 'molgame:room-session';
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
-const roomQuizDifficulty = $('roomQuizDifficulty');
+const roomGameDifficulty = $('roomGameDifficulty');
 function updateLobby() {
   $('create').hidden = !!invite;
   $('join').hidden = !invite;
@@ -186,8 +186,9 @@ function render(message: Snapshot, participantId: string) {
   const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
   const technicalWords = message.technicalWords === true;
-  const quizDifficulty = message.quizDifficulty ?? QUIZ_DIFFICULTY.NORMAL;
   const quiz = gameId === GAME_ID.QUIZ;
+  const difficulty = (quiz ? message.quizDifficulty : message.topicsDifficulty) ?? DIFFICULTY.NORMAL;
+  const hasDifficulty = quiz || gameId === GAME_ID.TOPICS;
   const name = (id: string | null) => players.find(p => p.id === id)?.name ?? TEXT.FORMER_PLAYER;
   const count = players.length;
   $('playerCount').textContent = count + '/' + MAX_PLAYERS;
@@ -195,19 +196,19 @@ function render(message: Snapshot, participantId: string) {
   const modeLabel = mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
     Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
-  const difficultyLabel = quiz ? Array.from(roomQuizDifficulty.options).find(option => option.value === quizDifficulty)?.textContent : null;
+  const difficultyLabel = hasDifficulty ? Array.from(roomGameDifficulty.options).find(option => option.value === difficulty)?.textContent : null;
   const settingsLabel = label + ' · ' + modeLabel + (difficultyLabel ? ' · ' + difficultyLabel : '') +
     (technicalWords ? TEXT.SPECIALIST_WORDS_SUFFIX : '');
   $('modeLabel').textContent = settingsLabel;
   const settingsChanged = previous && (previous.gameId !== gameId || previous.mode !== mode ||
     (previous.technicalWords === true) !== technicalWords ||
-    quiz && (previous.quizDifficulty ?? QUIZ_DIFFICULTY.NORMAL) !== quizDifficulty);
+    hasDifficulty && ((quiz ? previous.quizDifficulty : previous.topicsDifficulty) ?? DIFFICULTY.NORMAL) !== difficulty);
   if (settingsChanged) system(TEXT.SETTINGS_CHANGED_PREFIX + settingsLabel);
   if (!previous || settingsChanged || previous.host !== host || !!previous.game?.active !== !!game?.active) {
     roomGameType.value = gameId;
     roomMode.value = mode === ROOM_MODE.RACE ? ROOM_MODE.TIMED : mode;
     $('roomTechnicalWords').checked = technicalWords;
-    roomQuizDifficulty.value = quizDifficulty;
+    roomGameDifficulty.value = difficulty;
   }
   $('roomSettings').hidden = host !== participantId;
   updateRoomSettings();
@@ -289,8 +290,9 @@ function updateRoomSettings() {
   const active = !!state?.game?.active;
   roomGameType.disabled = $('applySettings').disabled = active;
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
-  $('quizDifficultyOption').hidden = roomGameType.value !== GAME_ID.QUIZ;
-  roomQuizDifficulty.disabled = active || roomGameType.value !== GAME_ID.QUIZ;
+  const hasDifficulty = roomGameType.value === GAME_ID.QUIZ || roomGameType.value === GAME_ID.TOPICS;
+  $('difficultyOption').hidden = !hasDifficulty;
+  roomGameDifficulty.disabled = active || !hasDifficulty;
   $('roomTechnicalWords').disabled = active || roomGameType.value !== GAME_ID.WORDCHAIN;
 }
 function countdown() {
@@ -402,12 +404,16 @@ $('ready').onclick = () => {
   const player = state?.players.find(player => player.id === session?.id);
   if (player) action({ type: MESSAGE.READY, ready: !player.ready });
 };
-roomGameType.onchange = updateRoomSettings;
+roomGameType.onchange = () => {
+  roomGameDifficulty.value = (roomGameType.value === GAME_ID.QUIZ ? state?.quizDifficulty : state?.topicsDifficulty) ?? DIFFICULTY.NORMAL;
+  updateRoomSettings();
+};
 $('roomSettings').onsubmit = event => {
   event.preventDefault();
   if (!$('applySettings').disabled) action({ type: MESSAGE.CONFIGURE, gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
     technicalWords: roomGameType.value === GAME_ID.WORDCHAIN && $('roomTechnicalWords').checked,
-    quizDifficulty: roomGameType.value === GAME_ID.QUIZ ? roomQuizDifficulty.value as QuizDifficulty : undefined });
+    quizDifficulty: roomGameType.value === GAME_ID.QUIZ ? roomGameDifficulty.value as GameDifficulty : undefined,
+    topicsDifficulty: roomGameType.value === GAME_ID.TOPICS ? roomGameDifficulty.value as GameDifficulty : undefined });
 };
 $('leave').onclick = () => {
   send({ type: MESSAGE.QUIT });
