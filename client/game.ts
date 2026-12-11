@@ -7,14 +7,14 @@ import type {
 type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
-type Elements = Record<'name' | 'code' | 'word' | 'chat' | 'technicalWords' | 'roomTechnicalWords', HTMLInputElement>
-  & Record<'mode' | 'gameType' | 'roomMode' | 'roomGameType', HTMLSelectElement>
+type Elements = Record<'name' | 'word' | 'chat' | 'roomTechnicalWords', HTMLInputElement>
+  & Record<'roomMode' | 'roomGameType', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm', HTMLFormElement>
   & Record<'join' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'technicalOption' | 'roomTechnicalOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
+    'miniHelp' | 'roomTechnicalOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
 
 type DocumentPictureInPicture = {
   readonly window: Window | null;
@@ -29,19 +29,16 @@ function $<K extends keyof Elements>(id: K): Elements[K] {
 }
 const lobby = $('lobby');
 const shell = $('shell');
-const invite = new URL(location.href).searchParams.get('room')?.toUpperCase();
+const inviteParam = new URL(location.href).searchParams.get('room')?.toUpperCase();
+let invite = inviteParam && INVITE_CODE.test(inviteParam) ? inviteParam : undefined;
 const resumeKey = 'molgame:room-session';
-const roomInput = $('code');
-const gameType = $('gameType');
-gameType.onchange = () => {
-  $('mode').disabled = gameType.selectedOptions[0].dataset.race === 'true';
-  $('technicalOption').hidden = gameType.value !== GAME_ID.WORDCHAIN;
-};
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
-for (const option of gameType.options) roomGameType.append(option.cloneNode(true));
-for (const option of $('mode').options) roomMode.append(option.cloneNode(true));
-if (invite && INVITE_CODE.test(invite)) roomInput.value = invite;
+function updateLobby() {
+  $('create').hidden = !!invite;
+  $('join').hidden = !invite;
+}
+updateLobby();
 let socket: WebSocket | null = null;
 let session: Joined | null = null;
 let request: JoinRequest | null = null;
@@ -57,7 +54,7 @@ let tickCount = 0;
 
 function readResume(): ResumeSession | null {
   const matchesRoom = (saved: unknown): saved is ResumeSession => !!invite && !!saved &&
-    typeof saved === 'object' && 'code' in saved && saved.code === invite && INVITE_CODE.test(invite) &&
+    typeof saved === 'object' && 'code' in saved && saved.code === invite &&
     'name' in saved && typeof saved.name === 'string' && 'token' in saved &&
     typeof saved.token === 'string' && RESUME_TOKEN.test(saved.token);
   const entry: unknown = history.state?.molgameSession;
@@ -189,9 +186,9 @@ function render(message: Snapshot, participantId: string) {
   const name = (id: string | null) => players.find(p => p.id === id)?.name ?? TEXT.FORMER_PLAYER;
   const count = players.length;
   $('playerCount').textContent = count + '/' + MAX_PLAYERS;
-  const label = Array.from(gameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
+  const label = Array.from(roomGameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
   const modeLabel = mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
-    Array.from($('mode').options).find(option => option.value === mode)?.textContent ?? mode;
+    Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
   const settingsLabel = label + ' · ' + modeLabel + (technicalWords ? TEXT.SPECIALIST_WORDS_SUFFIX : '');
   $('modeLabel').textContent = settingsLabel;
@@ -297,17 +294,15 @@ setInterval(() => {
 $('lobbyForm').onsubmit = event => {
   event.preventDefault();
   const name = $('name').value.trim();
-  const code = roomInput.value.trim().toUpperCase();
-  const type = event.submitter?.id === 'create' ? MESSAGE.CREATE : MESSAGE.JOIN;
-  if (!name || type === MESSAGE.JOIN && !INVITE_CODE.test(code)) {
-    $('notice').textContent = TEXT.INVALID_JOIN;
+  if (!name) {
+    $('notice').textContent = TEXT.NICKNAME_REQUIRED;
     return;
   }
   $('notice').textContent = '';
   $('join').disabled = $('create').disabled = true;
-  request = type === MESSAGE.CREATE
-    ? { type, name, gameId: gameType.value as GameId, mode: $('mode').value as TurnMode, technicalWords: $('technicalWords').checked }
-    : { type, name, code };
+  request = invite
+    ? { type: MESSAGE.JOIN, name, code: invite }
+    : { type: MESSAGE.CREATE, name, mode: ROOM_MODE.TIMED };
   connect();
 };
 const miniWindow = $('miniWindow');
@@ -375,7 +370,9 @@ $('roomSettings').onsubmit = event => {
 };
 $('leave').onclick = () => {
   send({ type: MESSAGE.QUIT });
-  roomInput.value = '';
+  invite = undefined;
+  updateLobby();
+  pictureInPicture?.window?.close();
   history.replaceState(null, '', location.pathname);
   disconnect('');
 };

@@ -58,7 +58,7 @@ header {
 }
 header strong { font-weight: normal; }
 header small { margin: auto 0 auto auto; color: var(--muted); text-align: end; }
-header button { align-self: center; white-space: nowrap; }
+#miniHelp { margin: 8px 0 0; }
 #miniNotice { padding: var(--gutter); }
 .shell {
   display: grid;
@@ -136,7 +136,7 @@ button.primary:disabled { color: #858991; }
   .chat { grid-column: auto; margin: 0 var(--gutter) max(12px, env(safe-area-inset-bottom)); }
   .chat .log { height: clamp(106px, 20svh, 185px); }
   #lobbyForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  #lobbyForm #name, #lobbyForm #create, #technicalOption { grid-column: 1 / -1; }
+  #lobbyForm #name, #lobbyForm button { grid-column: 1 / -1; }
   #lobbyForm input:not([type=checkbox]) { width: 100%; }
   #roomSettings select { flex: 1 1 auto; }
   #readyStatus { flex-basis: 100%; }

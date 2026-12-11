@@ -8,35 +8,19 @@
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=technical-words"></script>
+<script type="module" src="/game.js?v=room-lobby"></script>
 </head>
 <body>
 <div id="app">
-<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><button id="miniWindow" type="button" hidden>미니 창</button><small id="status" aria-live="polite">연결 대기</small></header>
+<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
 <main>
 <section id="lobby" aria-labelledby="title">
 <h1 id="title"><span aria-hidden="true">&gt; </span>친구와 몰래 즐기는 단어 게임</h1>
 <p class="muted">끝말잇기부터 자음퀴즈까지, 최대 8명이 함께 즐길 수 있어요.</p>
-<p class="muted">닉네임을 입력해 방을 만들거나 초대 코드로 참가하세요.</p>
-<p id="miniHelp" class="muted" hidden>상단의 <strong>미니 창</strong>을 누르고 창 모서리를 드래그해 원하는 크기로 조절하세요. <strong>뒤에 누가온다면!</strong> <strong>×(닫기)</strong>를 누르세요. 같은 방이 원래 탭으로 돌아갑니다.</p>
 <form id="lobbyForm" aria-describedby="notice">
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
-<input id="code" aria-label="초대 코드" placeholder="초대 코드" maxlength="12" spellcheck="false">
-<button id="join" type="submit" class="primary">참가</button>
-<select id="gameType" aria-label="게임 종류">
-<option value="wordchain">끝말잇기</option>
-<option value="hunmin">훈민정음</option>
-<option value="typing" data-race="true">타자 대결</option>
-<option value="quiz" data-race="true">자음퀴즈</option>
-<option value="topics">단어 대결</option>
-</select>
-<select id="mode" aria-label="게임 모드">
-<option value="friendly">친선</option>
-<option value="timed" selected>30초</option>
-<option value="survival">서바이벌</option>
-</select>
-<button id="create" type="submit">방 만들기</button>
-<label id="technicalOption" class="technical-option"><input id="technicalWords" type="checkbox"> 전문용어 허용</label>
+<button id="join" type="submit" class="primary" hidden>참가</button>
+<button id="create" type="submit" class="primary">방 만들기</button>
 </form>
 <p id="notice" role="status"></p>
 </section>
@@ -45,9 +29,11 @@
 <div class="room-invite">
 <h2>초대 코드</h2><p id="roomCode" class="room-code"></p>
 <div class="room-links">
+<button id="miniWindow" type="button" hidden>미니 창</button>
 <button id="copy" type="button">초대 링크 복사</button>
 <button id="leave" type="button">방 나가기</button>
 </div>
+<p id="miniHelp" class="muted" hidden><strong>미니 창</strong>을 누르고 창 모서리를 드래그해 원하는 크기로 조절하세요. <strong>뒤에 누가온다면!</strong> <strong>×(닫기)</strong>를 누르세요. 같은 방이 원래 탭으로 돌아갑니다.</p>
 </div>
 <div class="room-roster">
 <h2>참가자 <span id="playerCount" class="muted"></span></h2>
@@ -60,8 +46,18 @@
 <form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="ready" type="button" aria-pressed="false" hidden>준비</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button><small id="readyStatus" aria-live="polite"></small></div>
 <form id="roomSettings" aria-label="방 게임 설정" hidden>
-<select id="roomGameType" aria-label="방의 게임 종류"></select>
-<select id="roomMode" aria-label="방의 진행 방식"></select>
+<select id="roomGameType" aria-label="방의 게임 종류">
+<option value="wordchain">끝말잇기</option>
+<option value="hunmin">훈민정음</option>
+<option value="typing" data-race="true">타자 대결</option>
+<option value="quiz" data-race="true">자음퀴즈</option>
+<option value="topics">단어 대결</option>
+</select>
+<select id="roomMode" aria-label="방의 진행 방식">
+<option value="friendly">친선</option>
+<option value="timed" selected>30초</option>
+<option value="survival">서바이벌</option>
+</select>
 <button id="applySettings" type="submit">게임 변경</button>
 <label id="roomTechnicalOption" class="technical-option"><input id="roomTechnicalWords" type="checkbox"> 전문용어 허용</label>
 </form>

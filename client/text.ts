@@ -39,7 +39,7 @@ export const TEXT = {
   LAST_WORD_PREFIX: '마지막 단어 ',
   INITIAL_PREFIX: ' · 시작 글자 ',
   WAITING_FOR_HOST: '방장이 시작하면 문제가 표시됩니다.',
-  INVALID_JOIN: '닉네임과 올바른 초대 코드를 확인하세요.',
+  NICKNAME_REQUIRED: '닉네임을 입력하세요.',
   MINI_WINDOW_FAILED: '이 브라우저에서는 미니 창을 열 수 없습니다.',
   INVITE_COPIED: '초대 링크가 복사되었습니다.',
   COPY_ADDRESS: '주소 표시줄에서 초대 링크를 복사하세요.',
