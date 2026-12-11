@@ -237,9 +237,6 @@ function render(message: Snapshot, participantId: string) {
   const changed = JSON.stringify(game);
   const lastGameState = previous?.game;
   const previousRace = lastGameState?.simultaneous ? lastGameState : null;
-  if (quiz && game?.simultaneous && game.reveal && game.reveal.number !== previousRace?.reveal?.number) {
-    $('word').value = '';
-  }
   if (changed !== lastGame) {
     lastGame = changed;
     if (game) {
@@ -248,6 +245,7 @@ function render(message: Snapshot, participantId: string) {
         for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ', 'system', word);
       }
       if (game.simultaneous && game.reveal && game.reveal.number !== previousRace?.reveal?.number) {
+        $('word').value = '';
         if (game.reveal.player) system(name(game.reveal.player) + TEXT.CORRECT_ANSWER_SUFFIX, 'system', game.reveal.answer);
         else system(TEXT.ANSWER_PREFIX + game.reveal.answer + TEXT.TIMEOUT_SUFFIX, 'error');
       }
