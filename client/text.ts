@@ -1,5 +1,8 @@
 export const TEXT = {
   WATCHING: '관전 중',
+  WATCH: '관전하기',
+  PLAY: '플레이 참가',
+  SWITCH_ROLE_BETWEEN_ROUNDS: '라운드가 끝난 뒤 전환할 수 있습니다.',
   SPECTATORS_PREFIX: '관전 ',
   PEOPLE_SUFFIX: '명',
   FORMER_PLAYER: '퇴장한 참가자',

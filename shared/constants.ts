@@ -30,6 +30,7 @@ export const MESSAGE = {
   ERROR: 'error',
   REPORT_WORD: 'reportWord',
   WORD_REPORT_RESULT: 'wordReportResult',
+  SET_SPECTATOR: 'setSpectator',
 } as const;
 
 export const MAX_REPORT_WORD_LENGTH = 40;

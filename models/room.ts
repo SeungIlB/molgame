@@ -8,14 +8,14 @@ export interface RaceRound extends ScoreRound {
 
 export type GameRound = TurnRound | RaceRound;
 
-interface RoomMember {
+interface RoomMember extends Pick<Player, 'wins'> {
   id: string;
   name: string;
   token: string;
   until: number;
 }
 
-interface Participant extends RoomMember, Pick<Player, 'wins'> {
+interface Participant extends RoomMember {
   ready?: boolean;
 }
 

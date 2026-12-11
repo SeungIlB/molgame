@@ -106,6 +106,7 @@ export type JoinRequest =
 export type RoomCommand =
   | { type: typeof MESSAGE.TICK | typeof MESSAGE.QUIT | typeof MESSAGE.START | typeof MESSAGE.END | typeof MESSAGE.PASS }
   | { type: typeof MESSAGE.READY; ready: boolean }
+  | { type: typeof MESSAGE.SET_SPECTATOR; spectator: boolean }
   | { type: typeof MESSAGE.CHAT; value: string }
   | { type: typeof MESSAGE.REPORT_WORD; value: string; gameId: GameId; topic?: string }
   | { type: typeof MESSAGE.WORD; value: string; round?: number }

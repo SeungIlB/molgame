@@ -11,7 +11,7 @@ type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnical
   & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
   & Record<'join' | 'watch' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
-    'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport', HTMLButtonElement>
+    'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport' | 'switchRole', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
     'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
@@ -200,7 +200,10 @@ function connect() {
       if (!session.spectator) $('word').focus();
       return;
     }
-    if (message.type === MESSAGE.STATE && session) render(message, session.id, session.spectator === true);
+    if (message.type === MESSAGE.STATE && session) {
+      session.spectator = !message.players.some(player => player.id === session?.id);
+      render(message, session.id, session.spectator);
+    }
   };
 }
 function render(message: Snapshot, participantId: string, watching: boolean) {
@@ -208,6 +211,10 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   state = message;
   const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
+  $('status').textContent = watching ? TEXT.WATCHING : TEXT.CONNECTED;
+  $('switchRole').textContent = watching ? TEXT.PLAY : TEXT.WATCH;
+  $('switchRole').disabled = game?.active === true;
+  $('switchRole').title = game?.active ? TEXT.SWITCH_ROLE_BETWEEN_ROUNDS : '';
   const topic = reportTopic(message);
   const canReport = !watching && (gameId === GAME_ID.WORDCHAIN || !!topic && (gameId === GAME_ID.TOPICS || gameId === GAME_ID.HUNMIN));
   $('reportWord').hidden = !canReport;
@@ -473,6 +480,11 @@ $('leave').onclick = () => {
   pictureInPicture?.window?.close();
   history.replaceState(null, '', location.pathname);
   disconnect('');
+};
+$('switchRole').onclick = () => {
+  if (session && !$('switchRole').disabled) {
+    action({ type: MESSAGE.SET_SPECTATOR, spectator: !session.spectator });
+  }
 };
 $('copy').onclick = async () => {
   try {

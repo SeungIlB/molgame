@@ -119,7 +119,29 @@ export function createRoomService(update: UpdateRoom): RoomService {
       if (!room) throw Error(ERROR_MESSAGE.ROOM_EXPIRED);
       const changed = sweep(room, now);
       const wasActive = room.game?.active === true;
-      const spectator = room.spectators?.find(member => member.id === session.id && member.token === session.token);
+      const matchesSession = (member: Pick<RoomSession, 'id' | 'token'>) =>
+        member.id === session.id && member.token === session.token;
+      const spectator = room.spectators?.find(matchesSession);
+      const player = room.players.find(matchesSession);
+      if (type === MESSAGE.SET_SPECTATOR) {
+        if (typeof message.spectator !== 'boolean') throw Error(ERROR_MESSAGE.INVALID_SPECTATOR_ROLE);
+        if (!player && !spectator) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
+        if (wasActive) throw Error(ERROR_MESSAGE.SWITCH_ROLE_BETWEEN_ROUNDS);
+        if (message.spectator && player) {
+          room.spectators ??= [];
+          if (room.spectators.length >= MAX_SPECTATORS) throw Error(ERROR_MESSAGE.SPECTATORS_FULL);
+          const { ready: _ready, ...member } = player;
+          room.spectators.push({ ...member, until: now + LEASE_MS });
+          room.players = room.players.filter(member => member !== player);
+          if (player.id === room.host) room.host = room.players[0]?.id ?? null;
+        } else if (!message.spectator && spectator) {
+          if (room.players.length >= MAX_PLAYERS) throw Error(ERROR_MESSAGE.ROOM_FULL);
+          room.spectators = room.spectators?.filter(member => member !== spectator);
+          room.players.push({ ...spectator, until: now + LEASE_MS, ready: false });
+          room.host ??= spectator.id;
+        }
+        return room;
+      }
       if (spectator) {
         if (type === MESSAGE.QUIT) {
           room.spectators = room.spectators?.filter(member => member !== spectator);
@@ -131,7 +153,6 @@ export function createRoomService(update: UpdateRoom): RoomService {
         }
         return room;
       }
-      const player = room.players.find(item => item.token === session.token);
       if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
       if (type === MESSAGE.TICK && !changed && now - renewed < RENEW_INTERVAL_MS) return null;
       const rules = games[room.gameId];

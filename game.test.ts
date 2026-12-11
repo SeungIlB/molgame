@@ -190,6 +190,8 @@ test('room capacity, chat, host settings and reconnect', async t => {
   const watching = await watcher.find('state', message => message.spectatorCount === 1);
   assert.equal(watching.players.length, 8);
   assert.ok(!('spectators' in watching));
+  watcher.send({ type: 'setSpectator', spectator: false });
+  await watcher.find('error', message => /방이 가득/.test(message.message));
   watcher.send({ type: 'chat', value: '관전자 메시지' });
   await watcher.find('error', message => /관전 중/.test(message.message));
   const resumedWatch = await client();
@@ -258,11 +260,21 @@ test('room capacity, chat, host settings and reconnect', async t => {
   await scoreHost.find('state', state => state.version > completed.version && state.players.some(player => player.ready));
   scoreHost.send({ type: 'start' });
   const second = await scoreHost.find('state', state => state.version > completed.version && state.game?.active === true);
+  scoreGuest.send({ type: 'setSpectator', spectator: true });
+  await scoreGuest.find('error', message => /라운드가 끝난 뒤/.test(message.message));
   scoreHost.send({ type: 'end' });
   const cancelled = await scoreGuest.find('state', state => state.version > second.version && state.game?.active === false);
   assert.equal(cancelled.game?.winner, null);
   assert.equal(cancelled.players.find(player => player.id === scoreMember.id)?.wins, 1);
   assert.equal(cancelled.players.find(player => player.id === scoreRoom.id)?.wins, 0);
+  scoreGuest.send({ type: 'setSpectator', spectator: true });
+  const switchedToWatch = await scoreGuest.find('state', state => state.version > cancelled.version && state.spectatorCount === 1);
+  assert.equal(switchedToWatch.players.length, 1);
+  scoreGuest.send({ type: 'setSpectator', spectator: false });
+  const backToPlay = await scoreGuest.find('state', state => state.version > switchedToWatch.version && state.players.length === 2);
+  assert.equal(backToPlay.spectatorCount, 0);
+  assert.deepEqual(backToPlay.players.find(player => player.id === scoreMember.id),
+    { id: scoreMember.id, name: '전적참가', wins: 1, ready: false });
 
   const rotationHost = await client();
   rotationHost.send({ type: 'create', name: '순서방장', mode: 'timed' });
