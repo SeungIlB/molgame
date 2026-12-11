@@ -104,6 +104,7 @@ button.primary:disabled { color: #858991; }
 #lobby form { margin-top: 14px; }
 #lobby input:not([type=checkbox]) { width: min(160px, 100%); }
 .technical-option { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.technical-option:has(input:disabled) { color: var(--muted); cursor: default; }
 #notice { margin-top: 9px; color: var(--message-error); }
 .prompt, .current { color: var(--accent); }
 .message-chat { color: var(--message-chat); }

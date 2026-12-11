@@ -14,7 +14,7 @@ type Elements = Record<'name' | 'word' | 'chat' | 'roomTechnicalWords', HTMLInpu
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'roomTechnicalOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
+    'miniHelp' | 'roomPanel' | 'chatTabs', HTMLElement>;
 
 type DocumentPictureInPicture = {
   readonly window: Window | null;
@@ -277,8 +277,7 @@ function updateRoomSettings() {
   const active = !!state?.game?.active;
   roomGameType.disabled = $('applySettings').disabled = active;
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
-  $('roomTechnicalOption').hidden = roomGameType.value !== GAME_ID.WORDCHAIN;
-  $('roomTechnicalWords').disabled = active;
+  $('roomTechnicalWords').disabled = active || roomGameType.value !== GAME_ID.WORDCHAIN;
 }
 function countdown() {
   const deadline = state?.game?.active && state.game.deadline;
@@ -366,7 +365,7 @@ roomGameType.onchange = updateRoomSettings;
 $('roomSettings').onsubmit = event => {
   event.preventDefault();
   if (!$('applySettings').disabled) action({ type: MESSAGE.CONFIGURE, gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
-    technicalWords: $('roomTechnicalWords').checked });
+    technicalWords: roomGameType.value === GAME_ID.WORDCHAIN && $('roomTechnicalWords').checked });
 };
 $('leave').onclick = () => {
   send({ type: MESSAGE.QUIT });
