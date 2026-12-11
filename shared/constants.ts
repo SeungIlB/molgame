@@ -45,3 +45,5 @@ export const RENEW_INTERVAL_MS = 20_000;
 export const HANDSHAKE_MS = 8_000;
 export const RECONNECT_WINDOW_MS = 55_000;
 export const NORMALIZATION = 'NFC';
+
+export const QUIZ_DIFFICULTY = { EASY: 'easy', NORMAL: 'normal', HARD: 'hard' } as const;

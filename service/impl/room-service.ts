@@ -1,5 +1,5 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MESSAGE, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MESSAGE, QUIZ_DIFFICULTY, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
@@ -24,7 +24,7 @@ const PLAYER_ID_BYTES = 8;
 const INVITE_CODE_BYTES = 6;
 const SESSION_TOKEN_BYTES = 32;
 function snapshot(state: Room): Snapshot {
-  const { players, game, ...rest } = state;
+  const { players, game, previousQuizDeck: _previousQuizDeck, ...rest } = state;
   const rules = games[state.gameId];
   const lastWord = game?.active ? game.words.at(-1) : undefined;
   const initials = lastWord && rules.allowedInitials?.(lastWord);
@@ -43,12 +43,13 @@ function sweep(room: Room, now: number) {
   return expired.length > 0 || elapsed;
 }
 
-function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords'> {
+function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown, quizDifficulty: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords' | 'quizDifficulty'> {
   if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error(ERROR_MESSAGE.INVALID_GAME);
   const selected = gameId as GameId;
   return { gameId: selected, mode: games[selected].race ? ROOM_MODE.RACE :
     mode === ROOM_MODE.TIMED || mode === ROOM_MODE.SURVIVAL ? mode : ROOM_MODE.FRIENDLY,
-    technicalWords: selected === GAME_ID.WORDCHAIN && technicalWords === true };
+    technicalWords: selected === GAME_ID.WORDCHAIN && technicalWords === true,
+    quizDifficulty: quizDifficulty === QUIZ_DIFFICULTY.EASY || quizDifficulty === QUIZ_DIFFICULTY.HARD ? quizDifficulty : QUIZ_DIFFICULTY.NORMAL };
 }
 
 export function createRoomService(update: UpdateRoom): RoomService {
@@ -66,7 +67,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
     const state = await update(code, room => {
       if (type === MESSAGE.CREATE) {
         if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
-        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords);
+        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords, message.quizDifficulty);
         room = { host: null, players: [], ...settings, game: null, chat: [], chatId: 0, version: 0 };
       }
       if (!room) throw Error(ERROR_MESSAGE.ROOM_NOT_FOUND);
@@ -121,14 +122,18 @@ export function createRoomService(update: UpdateRoom): RoomService {
           if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
             throw Error(ERROR_MESSAGE.PLAYERS_NOT_READY);
           }
-          room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords });
+          room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords,
+            quizDifficulty: room.quizDifficulty, previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined });
+          if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous) room.previousQuizDeck = room.game.deck;
           for (const item of room.players) item.ready = false;
           break;
         case MESSAGE.CONFIGURE: {
           if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
-          const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords);
+          const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords,
+          message.quizDifficulty ?? room.quizDifficulty);
           if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
-              settings.technicalWords !== (room.technicalWords === true)) {
+              settings.technicalWords !== (room.technicalWords === true) ||
+              settings.quizDifficulty !== (room.quizDifficulty ?? QUIZ_DIFFICULTY.NORMAL)) {
             Object.assign(room, settings, { game: null });
             for (const item of room.players) item.ready = false;
           }

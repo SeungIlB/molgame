@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { QUIZ_DIFFICULTY } from '../shared/constants.ts';
 import { quiz } from './quiz.ts';
 
 test('quiz publishes a clue without exposing its answer until solved', () => {
@@ -12,4 +13,18 @@ test('quiz publishes a clue without exposing its answer until solved', () => {
   assert.throws(() => quiz.submit(game, 'a', 'word', '사과', 1, 1), /정답/);
   quiz.submit(game, 'b', 'word', '바나나', 2, 1);
   assert.deepEqual(quiz.view(game).reveal, { number: 1, answer: '바나나', player: 'b' });
+});
+
+test('quiz difficulty pools are distinct and consecutive games avoid repeats', () => {
+  const seen = new Set<number>();
+  for (const quizDifficulty of Object.values(QUIZ_DIFFICULTY)) {
+    const first = quiz.start('race', ['a', 'b'], 0, { quizDifficulty });
+    const next = quiz.start('race', ['a', 'b'], 0, { quizDifficulty, previousDeck: first.deck });
+    assert.equal(first.deck.length, 5);
+    assert.equal(next.deck.length, 5);
+    for (const index of [...first.deck, ...next.deck]) {
+      assert.ok(!seen.has(index), 'question repeated: ' + index);
+      seen.add(index);
+    }
+  }
 });
