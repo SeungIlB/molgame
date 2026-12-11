@@ -24,7 +24,7 @@ const PLAYER_ID_BYTES = 8;
 const INVITE_CODE_BYTES = 6;
 const SESSION_TOKEN_BYTES = 32;
 function snapshot(state: Room): Snapshot {
-  const { players, game, previousQuizDeck: _previousQuizDeck, ...rest } = state;
+  const { players, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt, ...rest } = state;
   const rules = games[state.gameId];
   const lastWord = game?.active ? game.words.at(-1) : undefined;
   const initials = lastWord && rules.allowedInitials?.(lastWord);
@@ -126,8 +126,10 @@ export function createRoomService(update: UpdateRoom): RoomService {
           }
           room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords,
             quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
-            previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined });
+            previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
+            previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
           if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous) room.previousQuizDeck = room.game.deck;
+          if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
           for (const item of room.players) item.ready = false;
           break;
         case MESSAGE.CONFIGURE: {

@@ -32,3 +32,11 @@ test('survival shortens successful turns to a five-second floor and eliminates o
   topics.submit(game, 'b', 'pass', '', deadline + 1);
   assert.equal(game.winner, 'c');
 });
+
+test('hard topics avoid reusing the previous topic', () => {
+  const first = topics.start('timed', ['a', 'b'], 0, { topicsDifficulty: 'hard' });
+  for (let index = 0; index < 40; index++) {
+    const next = topics.start('timed', ['a', 'b'], 0, { topicsDifficulty: 'hard', previousPrompt: first.prompt });
+    assert.notEqual(next.prompt, first.prompt);
+  }
+});

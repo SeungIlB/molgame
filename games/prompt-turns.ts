@@ -12,7 +12,9 @@ export function createPromptTurns(prompts: Map<string, Set<string>>, invalidMess
     end: finish,
     start(mode, ids, now, options) {
       const available = promptPool(options);
-      const prompt = available[Math.floor(Math.random() * available.length)];
+      const fresh = available.filter(prompt => prompt !== options?.previousPrompt);
+      const pool = fresh.length ? fresh : available;
+      const prompt = pool[Math.floor(Math.random() * pool.length)];
       return { active: true, mode, order: ids, turn: 0, words: [], prompt,
         deadline: turnDeadline(mode, now), winner: null };
     },
