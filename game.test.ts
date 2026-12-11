@@ -235,4 +235,31 @@ test('room capacity, chat, host settings and reconnect', async t => {
   assert.equal(cancelled.game?.winner, null);
   assert.equal(cancelled.players.find(player => player.id === scoreMember.id)?.wins, 1);
   assert.equal(cancelled.players.find(player => player.id === scoreRoom.id)?.wins, 0);
+
+  const rotationHost = await client();
+  rotationHost.send({ type: 'create', name: '순서방장', mode: 'timed' });
+  const rotationRoom = await rotationHost.find('joined');
+  const rotationGuests = await Promise.all(['순서참가A', '순서참가B'].map(async name => {
+    const peer = await client();
+    peer.send({ type: 'join', name, code: rotationRoom.code });
+    return { peer, id: (await peer.find('joined')).id };
+  }));
+  for (const { peer } of rotationGuests) peer.send({ type: 'ready', ready: true });
+  await rotationHost.find('state', state => state.players.filter(player => player.ready).length === 2);
+  rotationHost.send({ type: 'start' });
+  const rotationStarted = await rotationHost.find('state', state => state.game?.active === true);
+  const [, secondId, winnerId] = rotationStarted.game!.order;
+  rotationHost.send({ type: 'pass' });
+  await rotationHost.find('state', state => state.game?.order.length === 2);
+  rotationGuests.find(guest => guest.id === secondId)!.peer.send({ type: 'pass' });
+  const rotationEnded = await rotationHost.find('state', state => state.game?.winner === winnerId);
+  const nextGuest = await client();
+  nextGuest.send({ type: 'join', name: '다음순서', code: rotationRoom.code });
+  const nextMember = await nextGuest.find('joined');
+  nextGuest.send({ type: 'ready', ready: true });
+  for (const { peer } of rotationGuests) peer.send({ type: 'ready', ready: true });
+  await rotationHost.find('state', state => state.version > rotationEnded.version && state.players.filter(player => player.ready).length === 3);
+  rotationHost.send({ type: 'start' });
+  const rotated = await rotationHost.find('state', state => state.version > rotationEnded.version && state.game?.active === true);
+  assert.deepEqual(rotated.game?.order, [nextMember.id, rotationRoom.id, secondId, winnerId]);
 });

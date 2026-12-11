@@ -128,12 +128,16 @@ export function createRoomService(update: UpdateRoom): RoomService {
           if (typeof message.ready !== 'boolean') throw Error(ERROR_MESSAGE.INVALID_READY);
           player.ready = message.ready;
           break;
-        case MESSAGE.START:
+        case MESSAGE.START: {
           if (room.game?.active || room.players.length < 2) throw Error(ERROR_MESSAGE.NOT_ENOUGH_PLAYERS);
           if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
             throw Error(ERROR_MESSAGE.PLAYERS_NOT_READY);
           }
-          room.game = rules.start(room.mode, room.players.map(item => item.id), now, { technicalWords: room.technicalWords,
+          const order = room.players.map(item => item.id);
+          const winnerIndex = rules.race ? -1 : order.findIndex(id => id === room.game?.winner);
+          const first = (winnerIndex + 1) % order.length;
+          const turnOrder = [...order.slice(first), ...order.slice(0, first)];
+          room.game = rules.start(room.mode, turnOrder, now, { technicalWords: room.technicalWords,
             quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
             previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
             previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
@@ -141,6 +145,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
           if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
           for (const item of room.players) item.ready = false;
           break;
+        }
         case MESSAGE.CONFIGURE: {
           if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
           const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords,
