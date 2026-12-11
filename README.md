@@ -62,12 +62,15 @@ Vercel에서 이 저장소를 가져오고 Node.js 24와 Fluid Compute를 사용
 
 ## 단어 출처
 
-`words.sqlite`는 [국립국어원 한국어기초사전](https://krdict.korean.go.kr/)의 2019년 8월 2일자 자료에서 한글 명사 표제어를 추출한 자료입니다. 원본과 가공된 단어 데이터에는 [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/)이 적용됩니다. 원본 미러 커밋은 `e7249562dca526461a347eb2cc5a2e67a17c4488`입니다.
+`words.sqlite`는 [국립국어원 한국어기초사전](https://krdict.korean.go.kr/) 2019년 8월 2일자 명사 목록과 [표준국어대사전 XML 미러](https://github.com/spellcheck-ko/korean-dict-nikl-stdict)의 일반 명사 표제어를 합친 자료입니다. 게임 규칙에 맞게 한글 2~20글자 단어를 수록하고, 동형어 번호를 제거한 뒤 중복을 합칩니다. 첫 제시어 후보는 한국어기초사전에서 고릅니다. 원본과 가공된 단어 데이터에는 [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/)이 적용됩니다.
 
 ```powershell
 git clone https://github.com/spellcheck-ko/korean-dict-nikl-krdict.git .dictionary-source
 git -C .dictionary-source checkout e7249562dca526461a347eb2cc5a2e67a17c4488
-python tools/dictionary.py .dictionary-source words.sqlite
+git clone https://github.com/spellcheck-ko/korean-dict-nikl-stdict.git .dictionary-source/standard
+git -C .dictionary-source/standard checkout 3bac283568a6a2ef5e2645a752fd011de56893a2
+python tools/dictionary.py .dictionary-source words.sqlite --standard-source .dictionary-source/standard
+python tools/technical_words.py .dictionary-source/standard technical-words.sqlite
 ```
 
 [모두의 말뭉치](https://kli.korean.go.kr/boards/faqList.do)의 분석 JSON을 이용할 수 있는 경우, 생성 명령에 `--approved-corpus <폴더>`를 추가하면 일반명사 빈도를 시작 단어 우선순위에 반영합니다. 외부에 제공하는 데이터에 반영하려면 국립국어원의 결과물 공개 승인이 필요합니다.

@@ -91,11 +91,12 @@ export const wordchain = {
     if (!initials.includes(word[0])) throw Error(initials.join(' 또는 ') + '로 시작하는 단어를 입력하세요.');
     game.words.push(word);
     used.add(key);
+    const available = (candidate: string) => !used.has(identity(candidate));
     const hasContinuation = allowedInitials(word).some(initial =>
-      dictionary.wordsStartingWith(initial).some(candidate => !used.has(identity(candidate))) ||
+      dictionary.hasContinuation(initial, available) ||
       (game.technicalWords && (
-        chemicalsByInitial.get(initial)?.some(name => !used.has(identity(name))) ||
-        dictionary.technicalWordsStartingWith(initial).some(candidate => !used.has(identity(candidate)))
+        chemicalsByInitial.get(initial)?.some(available) ||
+        dictionary.hasContinuation(initial, available, true)
       )));
     if (game.words.length >= 500 || !hasContinuation) {
       if (!hasContinuation) game.endingWord = word;

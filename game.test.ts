@@ -63,7 +63,11 @@ test('initial sound substitution preserves codas and applies only forward', () =
 
 test('a word is credited as the finisher only when there is no available reply', () => {
   const game = wordchain.start('timed', ['a', 'b'], 0);
-  game.words = ['소주'];
+  const db = new DatabaseSync('words.sqlite', { readOnly: true });
+  const replies = db.prepare('SELECT word FROM words WHERE initial = ?');
+  game.words = wordchain.allowedInitials('주름').flatMap(initial => replies.all(initial).map(row => String(row.word)));
+  db.close();
+  game.words.push('소주');
   wordchain.submit(game, 'a', 'word', '주름', 1);
   assert.equal(game.active, false);
   assert.equal(game.winner, 'a');
@@ -75,6 +79,14 @@ test('a word is credited as the finisher only when there is no available reply',
   const manual = wordchain.start('friendly', ['a', 'b'], 0);
   wordchain.end(manual);
   assert.equal(manual.endingWord, undefined);
+});
+
+test('a Standard Korean Dictionary noun with a numbered homograph is accepted', () => {
+  const game = wordchain.start('friendly', ['a', 'b'], 0);
+  game.words = ['기타'];
+  wordchain.submit(game, 'a', 'word', '타당', 1);
+  assert.equal(game.words.at(-1), '타당');
+  assert.equal(game.active, true);
 });
 
 test('chemical names are opt-in, recognize registered spellings and share aliases', () => {

@@ -10,6 +10,12 @@ import xml.etree.ElementTree as ET
 
 EXCLUDED_FIELDS = {"없음", "인명", "지명", "책명", "고유명 일반"}
 
+def normalize_headword(raw):
+    word = unicodedata.normalize("NFC", raw)
+    # The export appends two digits to distinguish homographs, e.g. 타당01.
+    word = re.sub(r"(?<=[가-힣])[0-9]{2}$", "", word)
+    return re.sub(r"[\s^-]", "", word)
+
 def extract(directory):
     words = set()
     fields = Counter()
@@ -19,8 +25,7 @@ def extract(directory):
                 continue
             info = entry.find("word_info")
             if info is not None:
-                raw = unicodedata.normalize("NFC", info.findtext("word", ""))
-                word = re.sub(r"[\s^-]", "", raw)
+                word = normalize_headword(info.findtext("word", ""))
                 if re.fullmatch(r"[가-힣]{2,20}", word):
                     phrase = info.findtext("word_unit") == "구"
                     for pos in info.findall("pos_info"):
