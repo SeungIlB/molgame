@@ -84,12 +84,13 @@ function writeResume(record: ResumeSession | null) {
   }
 }
 
-function append(id: LogId, value: string, tone: MessageTone, submitted = '') {
+function append(id: LogId, value: string, tone: MessageTone, submitted = '', typingPrompt = false) {
   const log = $(id);
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   const line = document.createElement('p');
   line.className = 'message-' + tone;
   line.textContent = value;
+  if (typingPrompt) line.dataset.typingPrompt = '';
   if (submitted) {
     const answer = document.createElement('span');
     answer.className = 'message-chat';
@@ -100,8 +101,8 @@ function append(id: LogId, value: string, tone: MessageTone, submitted = '') {
   if (log.children.length > 100) log.firstElementChild?.remove();
   if (nearBottom || log.scrollHeight <= log.clientHeight + 50) log.scrollTop = log.scrollHeight;
 }
-function system(text: string, tone: MessageTone = 'system', submitted = '') {
-  append('gameLog', '› ' + text, tone, submitted);
+function system(text: string, tone: MessageTone = 'system', submitted = '', typingPrompt = false) {
+  append('gameLog', '› ' + text, tone, submitted, typingPrompt);
   append('systemLog', text, tone, submitted);
 }
 function send(message: RoomCommand) {
@@ -181,6 +182,7 @@ function connect() {
 function render(message: Snapshot, participantId: string) {
   const previous = state;
   state = message;
+  const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
   const technicalWords = message.technicalWords === true;
   const name = (id: string | null) => players.find(p => p.id === id)?.name ?? TEXT.FORMER_PLAYER;
@@ -230,7 +232,7 @@ function render(message: Snapshot, participantId: string) {
   if (changed !== lastGame) {
     lastGame = changed;
     if (game) {
-      if (game.active && !lastGameState?.active) system(TEXT.ROUND_STARTED_PREFIX + (game.prompt ?? game.words[0]));
+      if (game.active && !lastGameState?.active) system(TEXT.ROUND_STARTED_PREFIX + (game.prompt ?? game.words[0]), 'system', '', typing);
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
         for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ', 'system', word);
       }
@@ -239,7 +241,7 @@ function render(message: Snapshot, participantId: string) {
         else system(TEXT.ANSWER_PREFIX + game.reveal.answer + TEXT.TIMEOUT_SUFFIX, 'error');
       }
       if (game.active && current) system(name(current) + TEXT.TURN_SUFFIX);
-      else if (game.active && game.simultaneous && game.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + game.prompt);
+      else if (game.active && game.simultaneous && game.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + game.prompt, 'system', '', typing);
       if (!game.active) {
         const result = game.winner ? name(game.winner) + TEXT.WINNER_SUFFIX : TEXT.ROUND_ENDED;
         if (!game.simultaneous && game.endingWord) system(result + TEXT.ENDING_WORD_PREFIX, 'system', game.endingWord);
@@ -332,6 +334,7 @@ if (pictureInPicture) {
         notice.hidden = true;
         miniWindow.hidden = false;
       }, { once: true });
+      target.addEventListener('copy', preventTypingPromptCopy);
       uiDocument = target;
       target.body.append(app);
       miniWindow.hidden = true;
@@ -345,6 +348,32 @@ if (pictureInPicture) {
     }
   };
 }
+function typingRoundActive() {
+  return state?.gameId === GAME_ID.TYPING && state.game?.active;
+}
+
+function preventTypingPromptCopy(event: ClipboardEvent) {
+  if (!typingRoundActive()) return;
+  const selection = uiDocument.getSelection();
+  if (!selection || selection.isCollapsed) return;
+  const prompts = uiDocument.querySelectorAll('#hint, [data-typing-prompt]');
+  for (let index = 0; index < selection.rangeCount; index++) {
+    const range = selection.getRangeAt(index);
+    if (Array.from(prompts).some(prompt => range.intersectsNode(prompt))) {
+      event.preventDefault();
+      return;
+    }
+  }
+}
+document.addEventListener('copy', preventTypingPromptCopy);
+
+const answerField = $('word');
+for (const event of ['paste', 'drop'] as const) {
+  answerField.addEventListener(event, input => {
+    if (typingRoundActive()) input.preventDefault();
+  });
+}
+
 $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');
