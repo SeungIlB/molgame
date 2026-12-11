@@ -1,4 +1,7 @@
 export const TEXT = {
+  WATCHING: '관전 중',
+  SPECTATORS_PREFIX: '관전 ',
+  PEOPLE_SUFFIX: '명',
   FORMER_PLAYER: '퇴장한 참가자',
   ROUND_ENDED: '라운드 종료',
   ENDING_WORD_PREFIX: ' · 마무리 단어 ',

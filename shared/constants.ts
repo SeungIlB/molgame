@@ -42,6 +42,7 @@ export const INVITE_CODE = /^[A-F0-9]{12}$/;
 export const RESUME_TOKEN = /^[a-f0-9]{64}$/;
 export const SESSION_REPLACED = 4001;
 export const MAX_PLAYERS = 8;
+export const MAX_SPECTATORS = 16;
 export const MAX_CHAT_LENGTH = 240;
 export const MAX_NAME_LENGTH = 20;
 export const LEASE_MS = 60_000;

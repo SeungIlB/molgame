@@ -8,7 +8,7 @@
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=word-report"></script>
+<script type="module" src="/game.js?v=spectator"></script>
 </head>
 <body>
 <div id="app">
@@ -20,6 +20,7 @@
 <form id="lobbyForm" aria-describedby="notice">
 <input id="name" aria-label="닉네임" placeholder="닉네임" maxlength="20" required autocomplete="nickname">
 <button id="join" type="submit" class="primary" hidden>참가</button>
+<button id="watch" type="submit" hidden>관전하기</button>
 <button id="create" type="submit" class="primary">방 만들기</button>
 </form>
 <p id="notice" role="status"></p>
@@ -38,6 +39,7 @@
 <div class="room-roster">
 <h2>참가자 <span id="playerCount" class="muted"></span></h2>
 <ul id="players"></ul>
+<small id="spectatorCount" hidden></small>
 </div>
 </aside>
 <article>

@@ -68,6 +68,7 @@ export interface Snapshot {
   host: string | null;
   mode: RoomMode;
   players: Player[];
+  spectatorCount?: number;
   chat: ChatMessage[];
   chatId: number;
   version: number;
@@ -81,6 +82,7 @@ export interface Joined {
   code: string;
   token: string;
   id: string;
+  spectator?: boolean;
 }
 
 export interface ResumeSession {
@@ -99,7 +101,7 @@ export interface GameSelection extends GameOptions {
 
 export type JoinRequest =
   | ({ type: typeof MESSAGE.CREATE; name: string } & Partial<GameSelection>)
-  | { type: typeof MESSAGE.JOIN; name: string; code: string; token?: string };
+  | { type: typeof MESSAGE.JOIN; name: string; code: string; token?: string; spectator?: boolean };
 
 export type RoomCommand =
   | { type: typeof MESSAGE.TICK | typeof MESSAGE.QUIT | typeof MESSAGE.START | typeof MESSAGE.END | typeof MESSAGE.PASS }

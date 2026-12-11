@@ -8,14 +8,20 @@ export interface RaceRound extends ScoreRound {
 
 export type GameRound = TurnRound | RaceRound;
 
-interface Participant extends Omit<Player, 'ready'> {
+interface RoomMember {
+  id: string;
+  name: string;
   token: string;
   until: number;
+}
+
+interface Participant extends RoomMember, Pick<Player, 'wins'> {
   ready?: boolean;
 }
 
-export interface Room extends Omit<Snapshot, 'type' | 'game' | 'players'> {
+export interface Room extends Omit<Snapshot, 'type' | 'game' | 'players' | 'spectatorCount'> {
   players: Participant[];
+  spectators?: RoomMember[];
   previousQuizDeck?: number[];
   previousTopicPrompt?: string;
   game: GameRound | null;
@@ -36,6 +42,7 @@ export interface RoomSession {
   code: string;
   token: string;
   id: string;
+  spectator?: boolean;
 }
 
 export interface IncomingMessage {

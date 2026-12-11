@@ -1,4 +1,6 @@
 export const ERROR_MESSAGE = {
+  SPECTATORS_FULL: '관전 인원이 가득 찼습니다.',
+  SPECTATOR_READ_ONLY: '관전 중에는 게임과 채팅을 볼 수 있습니다.',
   REPORT_UNAVAILABLE: '정답 제보가 아직 연결되지 않았습니다.',
   REPORT_INVALID_WORD: '제보할 단어는 1~40자의 문자, 숫자, 공백 및 붙임표로 입력하세요.',
   REPORT_NO_CONTEXT: '문제가 표시된 단어 대결·훈민정음 또는 끝말잇기 방에서 제보할 수 있습니다.',

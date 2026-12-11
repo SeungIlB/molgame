@@ -10,9 +10,9 @@ type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
   & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
-  & Record<'join' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
+  & Record<'join' | 'watch' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport', HTMLButtonElement>
-  & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' |
+  & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
     'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
 
@@ -38,6 +38,7 @@ const roomGameDifficulty = $('roomGameDifficulty');
 function updateLobby() {
   $('create').hidden = !!invite;
   $('join').hidden = !invite;
+  $('watch').hidden = !invite;
 }
 updateLobby();
 let socket: WebSocket | null = null;
@@ -138,7 +139,7 @@ function disconnect(text: string) {
   shell.hidden = true;
   lobby.hidden = false;
   $('notice').textContent = text;
-  $('join').disabled = $('create').disabled = false;
+  $('watch').disabled = $('join').disabled = $('create').disabled = false;
 }
 function connect() {
   const entry = request;
@@ -185,7 +186,7 @@ function connect() {
       session = message;
       writeResume({ code: session.code, token: session.token, name: entry.name });
       reconnectSince = undefined;
-      $('status').textContent = TEXT.CONNECTED;
+      $('status').textContent = session.spectator ? TEXT.WATCHING : TEXT.CONNECTED;
       if (!first) return;
       lobby.hidden = true;
       shell.hidden = false;
@@ -196,19 +197,19 @@ function connect() {
       unread = 0;
       selectTab('room');
       system(entry.name + (entry.type === MESSAGE.JOIN && entry.token ? TEXT.REJOINED_SUFFIX : TEXT.JOINED_SUFFIX));
-      $('word').focus();
+      if (!session.spectator) $('word').focus();
       return;
     }
-    if (message.type === MESSAGE.STATE && session) render(message, session.id);
+    if (message.type === MESSAGE.STATE && session) render(message, session.id, session.spectator === true);
   };
 }
-function render(message: Snapshot, participantId: string) {
+function render(message: Snapshot, participantId: string, watching: boolean) {
   const previous = state;
   state = message;
   const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
   const topic = reportTopic(message);
-  const canReport = gameId === GAME_ID.WORDCHAIN || !!topic && (gameId === GAME_ID.TOPICS || gameId === GAME_ID.HUNMIN);
+  const canReport = !watching && (gameId === GAME_ID.WORDCHAIN || !!topic && (gameId === GAME_ID.TOPICS || gameId === GAME_ID.HUNMIN));
   $('reportWord').hidden = !canReport;
   if (!canReport || previous?.gameId !== gameId || reportTopic(previous) !== topic) {
     setReportForm(false);
@@ -221,6 +222,9 @@ function render(message: Snapshot, participantId: string) {
   const name = (id: string | null) => players.find(p => p.id === id)?.name ?? TEXT.FORMER_PLAYER;
   const count = players.length;
   $('playerCount').textContent = count + '/' + MAX_PLAYERS;
+  const spectators = message.spectatorCount ?? 0;
+  $('spectatorCount').hidden = !spectators;
+  $('spectatorCount').textContent = TEXT.SPECTATORS_PREFIX + spectators + TEXT.PEOPLE_SUFFIX;
   const label = Array.from(roomGameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
   const modeLabel = mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
     Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
@@ -298,13 +302,14 @@ function render(message: Snapshot, participantId: string) {
   const ready = players.find(player => player.id === participantId)?.ready === true;
   $('start').hidden = $('end').hidden = !isHost;
   $('start').disabled = count < 2 || !!game?.active || guestsReady !== count - 1;
-  $('ready').hidden = isHost || !!game?.active;
+  $('ready').hidden = watching || isHost || !!game?.active;
   $('ready').textContent = ready ? TEXT.CANCEL_READY : TEXT.READY;
   $('ready').setAttribute('aria-pressed', String(ready));
-  $('readyStatus').textContent = game?.active ? '' : TEXT.READY_COUNT_PREFIX + guestsReady + '/' + Math.max(0, count - 1);
+  $('readyStatus').textContent = watching || game?.active ? '' : TEXT.READY_COUNT_PREFIX + guestsReady + '/' + Math.max(0, count - 1);
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
-  $('pass').hidden = mode === ROOM_MODE.RACE;
+  $('pass').hidden = watching || mode === ROOM_MODE.RACE;
+  $('wordForm').hidden = $('chatForm').hidden = watching;
   $('submitWord').disabled = !canAnswer;
   $('word').maxLength = mode === ROOM_MODE.RACE ? MAX_CHAT_LENGTH : MAX_NAME_LENGTH;
   $('word').placeholder = mode === ROOM_MODE.RACE ? TEXT.ANSWER_PLACEHOLDER : TEXT.WORD_PLACEHOLDER;
@@ -345,9 +350,9 @@ $('lobbyForm').onsubmit = event => {
     return;
   }
   $('notice').textContent = '';
-  $('join').disabled = $('create').disabled = true;
+  $('watch').disabled = $('join').disabled = $('create').disabled = true;
   request = invite
-    ? { type: MESSAGE.JOIN, name, code: invite }
+    ? { type: MESSAGE.JOIN, name, code: invite, spectator: event.submitter?.id === 'watch' }
     : { type: MESSAGE.CREATE, name, mode: ROOM_MODE.TIMED };
   connect();
 };

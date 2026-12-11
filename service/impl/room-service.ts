@@ -1,5 +1,5 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
@@ -24,13 +24,14 @@ const PLAYER_ID_BYTES = 8;
 const INVITE_CODE_BYTES = 6;
 const SESSION_TOKEN_BYTES = 32;
 function snapshot(state: Room): Snapshot {
-  const { players, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt, ...rest } = state;
+  const { players, spectators, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt, ...rest } = state;
   const rules = games[state.gameId];
   const lastWord = game?.active ? game.words.at(-1) : undefined;
   const initials = lastWord && rules.allowedInitials?.(lastWord);
   const view = rules.view ? rules.view(game) : game?.simultaneous ? null : game;
   return { type: MESSAGE.STATE, ...rest, game: view && !view.simultaneous && initials ? { ...view, initials } : view,
-    players: players.map(({ id, name, ready, wins }) => ({ id, name, ready: ready === true, wins: wins ?? 0 })) };
+    players: players.map(({ id, name, ready, wins }) => ({ id, name, ready: ready === true, wins: wins ?? 0 })),
+    spectatorCount: spectators?.length ?? 0 };
 }
 
 function recordWin(room: Room, wasActive: boolean) {
@@ -43,12 +44,14 @@ function sweep(room: Room, now: number) {
   const wasActive = room.game?.active === true;
   const expired = room.players.filter(player => player.until <= now);
   room.players = room.players.filter(player => player.until > now);
+  const spectatorCount = room.spectators?.length ?? 0;
+  room.spectators = room.spectators?.filter(spectator => spectator.until > now);
   for (const player of expired) rules.leave(room.game, player.id, now);
   if (!room.players.some(player => player.id === room.host)) room.host = room.players[0]?.id ?? null;
   const elapsed = room.game?.active && room.game.deadline && room.game.deadline <= now;
   rules.tick(room.game, now);
   recordWin(room, wasActive);
-  return expired.length > 0 || elapsed;
+  return expired.length > 0 || spectatorCount !== (room.spectators?.length ?? 0) || elapsed;
 }
 
 const difficulty = (value: unknown) => value === DIFFICULTY.EASY || value === DIFFICULTY.HARD ? value : DIFFICULTY.NORMAL;
@@ -74,6 +77,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
     const token = randomBytes(SESSION_TOKEN_BYTES).toString(HEX_ENCODING);
     const id = randomBytes(PLAYER_ID_BYTES).toString(HEX_ENCODING);
     const resumeToken = message.token;
+    const watch = type === MESSAGE.JOIN && message.spectator === true;
     const state = await update(code, room => {
       if (type === MESSAGE.CREATE) {
         if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
@@ -82,21 +86,30 @@ export function createRoomService(update: UpdateRoom): RoomService {
       }
       if (!room) throw Error(ERROR_MESSAGE.ROOM_NOT_FOUND);
       sweep(room, now);
+      const members = [...room.players, ...room.spectators ?? []];
       if (resumeToken) {
-        const player = room.players.find(item => item.token === resumeToken);
-        if (!player) throw Error(ERROR_MESSAGE.RESUME_EXPIRED);
-        player.until = now + LEASE_MS;
+        const member = members.find(item => item.token === resumeToken);
+        if (!member) throw Error(ERROR_MESSAGE.RESUME_EXPIRED);
+        member.until = now + LEASE_MS;
+        return room;
+      }
+      if (members.some(member => member.name === name)) throw Error(ERROR_MESSAGE.DUPLICATE_NAME);
+      const member = { name, id, token, until: now + LEASE_MS };
+      if (watch) {
+        room.spectators ??= [];
+        if (room.spectators.length >= MAX_SPECTATORS) throw Error(ERROR_MESSAGE.SPECTATORS_FULL);
+        room.spectators.push(member);
         return room;
       }
       if (room.players.length >= MAX_PLAYERS) throw Error(ERROR_MESSAGE.ROOM_FULL);
-      if (room.players.some(player => player.name === name)) throw Error(ERROR_MESSAGE.DUPLICATE_NAME);
-      room.players.push({ name, id, token, until: now + LEASE_MS });
+      room.players.push(member);
       room.host ??= id;
       return room;
     });
     const player = state?.players.find(player => player.token === (resumeToken || token));
-    if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
-    return { code, token: player.token, id: player.id };
+    const member = player ?? state?.spectators?.find(spectator => spectator.token === (resumeToken || token));
+    if (!member) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
+    return { code, token: member.token, id: member.id, spectator: !player };
   }
 
   async function dispatch(session: RoomSession, message: IncomingMessage, renewed: number, now: number) {
@@ -106,6 +119,18 @@ export function createRoomService(update: UpdateRoom): RoomService {
       if (!room) throw Error(ERROR_MESSAGE.ROOM_EXPIRED);
       const changed = sweep(room, now);
       const wasActive = room.game?.active === true;
+      const spectator = room.spectators?.find(member => member.id === session.id && member.token === session.token);
+      if (spectator) {
+        if (type === MESSAGE.QUIT) {
+          room.spectators = room.spectators?.filter(member => member !== spectator);
+        } else if (type === MESSAGE.TICK) {
+          if (!changed && now - renewed < RENEW_INTERVAL_MS) return null;
+          spectator.until = now + LEASE_MS;
+        } else {
+          throw Error(ERROR_MESSAGE.SPECTATOR_READ_ONLY);
+        }
+        return room;
+      }
       const player = room.players.find(item => item.token === session.token);
       if (!player) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
       if (type === MESSAGE.TICK && !changed && now - renewed < RENEW_INTERVAL_MS) return null;
