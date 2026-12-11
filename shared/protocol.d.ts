@@ -75,6 +75,8 @@ export interface Snapshot {
   quizDifficulty?: GameDifficulty;
   topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;
+  practice?: true;
+  practiceResult?: { correct: number; total: number; charactersPerMinute?: number };
 }
 
 export interface Joined {
@@ -100,7 +102,7 @@ export interface GameSelection extends GameOptions {
 }
 
 export type JoinRequest =
-  | ({ type: typeof MESSAGE.CREATE; name: string } & Partial<GameSelection>)
+  | ({ type: typeof MESSAGE.CREATE; name: string; practice?: true } & Partial<GameSelection>)
   | { type: typeof MESSAGE.JOIN; name: string; code: string; token?: string; spectator?: boolean };
 
 export type RoomCommand =

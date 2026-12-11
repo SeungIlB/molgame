@@ -8,7 +8,7 @@
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
 <link rel="stylesheet" href="/game.css">
-<script type="module" src="/game.js?v=room-role-switch"></script>
+<script type="module" src="/game.js?v=solo-practice"></script>
 </head>
 <body>
 <div id="app">
@@ -22,13 +22,17 @@
 <button id="join" type="submit" class="primary" hidden>참가</button>
 <button id="watch" type="submit" hidden>관전하기</button>
 <button id="create" type="submit" class="primary">방 만들기</button>
+<div id="practiceChoices" role="group" aria-label="혼자 연습하기">
+<button id="practiceQuiz" type="submit" formnovalidate>자음퀴즈 연습</button>
+<button id="practiceTyping" type="submit" formnovalidate>타자 대결 연습</button>
+</div>
 </form>
 <p id="notice" role="status"></p>
 </section>
 <section class="shell" id="shell" hidden aria-label="게임 방">
 <aside class="room-sidebar">
 <div class="room-invite">
-<h2>초대 코드</h2><p id="roomCode" class="room-code"></p>
+<h2 id="inviteHeading">초대 코드</h2><p id="roomCode" class="room-code"></p>
 <div class="room-links">
 <button id="miniWindow" type="button" hidden>미니 창</button>
 <button id="copy" type="button">초대 링크 복사</button>
@@ -37,14 +41,14 @@
 </div>
 <p id="miniHelp" class="muted" hidden><strong>미니 창</strong>을 누르고 창 모서리를 드래그해 원하는 크기로 조절하세요. <strong>뒤에 누가온다면!</strong> <strong>×(닫기)</strong>를 누르세요. 같은 방이 원래 탭으로 돌아갑니다.</p>
 </div>
-<div class="room-roster">
+<div id="roomRoster" class="room-roster">
 <h2>참가자 <span id="playerCount" class="muted"></span></h2>
 <ul id="players"></ul>
 <small id="spectatorCount" hidden></small>
 </div>
 </aside>
 <article>
-<div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p></div>
+<div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p><p id="practiceResult" role="status" hidden></p></div>
 <div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
 <form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="ready" type="button" aria-pressed="false" hidden>준비</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button><button id="reportWord" type="button" aria-expanded="false" aria-controls="reportForm" hidden>정답 제보</button><small id="readyStatus" aria-live="polite"></small></div>
@@ -77,7 +81,7 @@
 <button id="applySettings" type="submit">게임 변경</button>
 </form>
 </article>
-<section class="chat" aria-label="게임과 채팅">
+<section id="roomChat" class="chat" aria-label="게임과 채팅">
 <div id="chatTabs" class="tabs" role="tablist" aria-label="오른쪽 패널">
 <button id="systemTab" type="button" role="tab" aria-controls="systemLog" aria-selected="false">끝말잇기</button>
 <button id="roomTab" type="button" role="tab" aria-controls="roomPanel" aria-selected="true">방 채팅</button>

@@ -302,4 +302,28 @@ test('room capacity, chat, host settings and reconnect', async t => {
   rotationHost.send({ type: 'start' });
   const rotated = await rotationHost.find('state', state => state.version > rotationEnded.version && state.game?.active === true);
   assert.deepEqual(rotated.game?.order, [nextMember.id, rotationRoom.id, secondId, winnerId]);
+
+  const solo = await client();
+  solo.send({ type: 'create', name: '혼자연습', gameId: 'typing', practice: true });
+  const soloSession = await solo.find('joined');
+  let practice = await solo.find('state', state => state.practice === true && state.game?.active === true);
+  assert.equal(practice.players.length, 1);
+  const outsider = await client();
+  outsider.send({ type: 'join', name: '연습관전', code: soloSession.code, spectator: true });
+  await outsider.find('error', message => /혼자 연습/.test(message.message));
+  for (let round = 1; round <= 5; round++) {
+    assert.ok(practice.game?.simultaneous);
+    const after = practice.version;
+    solo.send({ type: 'word', round, value: practice.game.prompt });
+    practice = await solo.find('state', state => state.version > after &&
+      state.game?.simultaneous === true && state.game.reveal?.number === round);
+  }
+  assert.equal(practice.practiceResult?.correct, 5);
+  assert.equal(practice.practiceResult?.total, 5);
+  assert.ok((practice.practiceResult?.charactersPerMinute ?? 0) > 0);
+  assert.equal(practice.players[0].wins, 0);
+  const finished = practice.version;
+  solo.send({ type: 'start' });
+  const restarted = await solo.find('state', state => state.version > finished && state.game?.active === true);
+  assert.equal(restarted.practiceResult, undefined);
 });

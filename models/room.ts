@@ -24,6 +24,8 @@ export interface Room extends Omit<Snapshot, 'type' | 'game' | 'players' | 'spec
   spectators?: RoomMember[];
   previousQuizDeck?: number[];
   previousTopicPrompt?: string;
+  practiceStartedAt?: number;
+  practiceCharacters?: number;
   game: GameRound | null;
 }
 

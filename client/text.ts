@@ -1,4 +1,13 @@
 export const TEXT = {
+  GAME_START: '게임 시작',
+  PRACTICE_NAME: '나',
+  PRACTICE_MODE: '혼자 연습',
+  PRACTICE_START: '연습 시작',
+  PRACTICE_AGAIN: '다시 연습',
+  PRACTICE_COMPLETE: '연습 완료',
+  PRACTICE_SCORE_PREFIX: '정답 ',
+  PRACTICE_SPEED_PREFIX: ' · 분당 ',
+  PRACTICE_SPEED_SUFFIX: '자',
   WATCHING: '관전 중',
   WATCH: '관전하기',
   PLAY: '플레이 참가',

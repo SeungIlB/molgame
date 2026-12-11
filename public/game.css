@@ -103,6 +103,10 @@ button.primary:disabled { color: #858991; }
 #lobby h1 { color: var(--accent); }
 #lobby form { margin-top: 14px; }
 #lobby input:not([type=checkbox]) { width: min(160px, 100%); }
+#practiceChoices { display: flex; flex-wrap: wrap; gap: 6px 10px; flex-basis: 100%; }
+.shell.practice { grid-template-columns: clamp(150px, 16vw, 190px) minmax(0, 1fr); }
+.practice #practiceResult { color: var(--message-system); }
+.practice #roomMode, .practice .technical-option { display: none; }
 .technical-option { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .technical-option:has(input:disabled) { color: var(--muted); cursor: default; }
 #notice { margin-top: 9px; color: var(--message-error); }
@@ -121,6 +125,7 @@ button.primary:disabled { color: #858991; }
   header { padding-inline: var(--gutter); }
   .terminal-tab { min-width: min(180px, 55vw); }
   .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell.practice { grid-template-columns: minmax(0, 1fr); }
   .room-sidebar {
     grid-row: auto;
     gap: 10px;
@@ -138,6 +143,7 @@ button.primary:disabled { color: #858991; }
   .chat .log { height: clamp(106px, 20svh, 185px); }
   #lobbyForm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   #lobbyForm #name, #lobbyForm button { grid-column: 1 / -1; }
+  #practiceChoices { grid-column: 1 / -1; }
   #lobbyForm input:not([type=checkbox]) { width: 100%; }
   #roomSettings select { flex: 1 1 auto; }
   #readyStatus { flex-basis: 100%; }
@@ -182,6 +188,7 @@ button.primary:disabled { color: #858991; }
     height: calc(100dvh - 39px);
     align-content: stretch;
   }
+  .shell.practice { grid-template-columns: minmax(0, 1fr); }
   article {
     min-height: 0;
     padding-block: 8px;
@@ -207,6 +214,7 @@ button.primary:disabled { color: #858991; }
     gap: 6px;
     padding: 0 var(--gutter) var(--gutter);
   }
+  .shell.practice { grid-template-areas: "room" "status" "log" "word" "actions" "settings"; }
   .room-sidebar { grid-area: room; padding-inline: 0; }
   article { display: contents; }
   .console-status { grid-area: status; }

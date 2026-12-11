@@ -1,5 +1,5 @@
 import { TEXT } from './text.ts';
-import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
+import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import type {
   GameId, Joined, JoinRequest, GameDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
@@ -10,11 +10,12 @@ type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
   & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
-  & Record<'join' | 'watch' | 'create' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
+  & Record<'join' | 'watch' | 'create' | 'practiceQuiz' | 'practiceTyping' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport' | 'switchRole', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs', HTMLElement>;
+    'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
+    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat', HTMLElement>;
 
 type DocumentPictureInPicture = {
   readonly window: Window | null;
@@ -39,8 +40,12 @@ function updateLobby() {
   $('create').hidden = !!invite;
   $('join').hidden = !invite;
   $('watch').hidden = !invite;
+  $('practiceChoices').hidden = !!invite;
 }
 updateLobby();
+function setLobbyBusy(busy: boolean) {
+  for (const id of ['join', 'watch', 'create', 'practiceQuiz', 'practiceTyping'] as const) $(id).disabled = busy;
+}
 let socket: WebSocket | null = null;
 let session: Joined | null = null;
 let request: JoinRequest | null = null;
@@ -139,7 +144,7 @@ function disconnect(text: string) {
   shell.hidden = true;
   lobby.hidden = false;
   $('notice').textContent = text;
-  $('watch').disabled = $('join').disabled = $('create').disabled = false;
+  setLobbyBusy(false);
 }
 function connect() {
   const entry = request;
@@ -211,6 +216,15 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   state = message;
   const typing = message.gameId === GAME_ID.TYPING;
   const { players, game, chat, host, mode, gameId } = message;
+  const practice = message.practice === true;
+  shell.classList.toggle('practice', practice);
+  for (const id of ['inviteHeading', 'roomCode', 'copy', 'switchRole', 'roomRoster', 'roomChat'] as const) {
+    $(id).hidden = practice;
+  }
+  for (const option of roomGameType.options) {
+    option.hidden = practice && !PRACTICE_GAMES.some(game => game === option.value);
+    option.disabled = option.hidden === true;
+  }
   $('status').textContent = watching ? TEXT.WATCHING : TEXT.CONNECTED;
   $('switchRole').textContent = watching ? TEXT.PLAY : TEXT.WATCH;
   $('switchRole').disabled = game?.active === true;
@@ -233,7 +247,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('spectatorCount').hidden = !spectators;
   $('spectatorCount').textContent = TEXT.SPECTATORS_PREFIX + spectators + TEXT.PEOPLE_SUFFIX;
   const label = Array.from(roomGameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
-  const modeLabel = mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
+  const modeLabel = practice ? TEXT.PRACTICE_MODE : mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
     Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
   const difficultyLabel = hasDifficulty ? Array.from(roomGameDifficulty.options).find(option => option.value === difficulty)?.textContent : null;
@@ -296,7 +310,8 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
       if (game.active && current) system(name(current) + TEXT.TURN_SUFFIX);
       else if (game.active && game.simultaneous && game.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + game.prompt, 'system', '', typing);
       if (!game.active) {
-        const result = game.winner ? name(game.winner) + TEXT.WINNER_SUFFIX : TEXT.ROUND_ENDED;
+        const result = practice && message.practiceResult ? TEXT.PRACTICE_COMPLETE :
+          game.winner && !practice ? name(game.winner) + TEXT.WINNER_SUFFIX : TEXT.ROUND_ENDED;
         if (!game.simultaneous && game.endingWord) system(result + TEXT.ENDING_WORD_PREFIX, 'system', game.endingWord);
         else system(result);
       }
@@ -308,11 +323,12 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   const guestsReady = players.filter(player => player.id !== host && player.ready).length;
   const ready = players.find(player => player.id === participantId)?.ready === true;
   $('start').hidden = $('end').hidden = !isHost;
-  $('start').disabled = count < 2 || !!game?.active || guestsReady !== count - 1;
+  $('start').disabled = count < (practice ? 1 : 2) || !!game?.active || guestsReady !== count - 1;
+  $('start').textContent = practice ? (game ? TEXT.PRACTICE_AGAIN : TEXT.PRACTICE_START) : TEXT.GAME_START;
   $('ready').hidden = watching || isHost || !!game?.active;
   $('ready').textContent = ready ? TEXT.CANCEL_READY : TEXT.READY;
   $('ready').setAttribute('aria-pressed', String(ready));
-  $('readyStatus').textContent = watching || game?.active ? '' : TEXT.READY_COUNT_PREFIX + guestsReady + '/' + Math.max(0, count - 1);
+  $('readyStatus').textContent = practice || watching || game?.active ? '' : TEXT.READY_COUNT_PREFIX + guestsReady + '/' + Math.max(0, count - 1);
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
   $('pass').hidden = watching || mode === ROOM_MODE.RACE;
@@ -327,6 +343,12 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   const scores = game?.simultaneous ? game.scores : undefined;
   $('scores').hidden = !scores;
   $('scores').textContent = scores ? Object.entries(scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ') : '';
+  const result = message.practiceResult;
+  $('practiceResult').hidden = !result;
+  $('practiceResult').textContent = result
+    ? TEXT.PRACTICE_SCORE_PREFIX + result.correct + '/' + result.total +
+      (result.charactersPerMinute === undefined ? '' : TEXT.PRACTICE_SPEED_PREFIX + result.charactersPerMinute + TEXT.PRACTICE_SPEED_SUFFIX)
+    : '';
   countdown();
 }
 function updateRoomSettings() {
@@ -351,13 +373,22 @@ setInterval(() => {
 
 $('lobbyForm').onsubmit = event => {
   event.preventDefault();
+  const button = event.submitter?.id;
+  const practiceGame = button === 'practiceQuiz' ? GAME_ID.QUIZ : button === 'practiceTyping' ? GAME_ID.TYPING : undefined;
+  if (!invite && practiceGame) {
+    $('notice').textContent = '';
+    setLobbyBusy(true);
+    request = { type: MESSAGE.CREATE, name: TEXT.PRACTICE_NAME, gameId: practiceGame, practice: true };
+    connect();
+    return;
+  }
   const name = $('name').value.trim();
   if (!name) {
     $('notice').textContent = TEXT.NICKNAME_REQUIRED;
     return;
   }
   $('notice').textContent = '';
-  $('watch').disabled = $('join').disabled = $('create').disabled = true;
+  setLobbyBusy(true);
   request = invite
     ? { type: MESSAGE.JOIN, name, code: invite, spectator: event.submitter?.id === 'watch' }
     : { type: MESSAGE.CREATE, name, mode: ROOM_MODE.TIMED };

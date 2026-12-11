@@ -1,5 +1,5 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
@@ -24,7 +24,8 @@ const PLAYER_ID_BYTES = 8;
 const INVITE_CODE_BYTES = 6;
 const SESSION_TOKEN_BYTES = 32;
 function snapshot(state: Room): Snapshot {
-  const { players, spectators, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt, ...rest } = state;
+  const { players, spectators, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt,
+    practiceStartedAt: _practiceStartedAt, practiceCharacters: _practiceCharacters, ...rest } = state;
   const rules = games[state.gameId];
   const lastWord = game?.active ? game.words.at(-1) : undefined;
   const initials = lastWord && rules.allowedInitials?.(lastWord);
@@ -35,10 +36,46 @@ function snapshot(state: Room): Snapshot {
 }
 
 function recordWin(room: Room, wasActive: boolean) {
-  if (!wasActive || !room.game || room.game.active || !room.game.winner) return;
+  if (room.practice || !wasActive || !room.game || room.game.active || !room.game.winner) return;
   const winner = room.players.find(player => player.id === room.game?.winner);
   if (winner) winner.wins = (winner.wins ?? 0) + 1;
 }
+
+function recordPracticeResult(room: Room, now: number) {
+  const { game, practiceStartedAt } = room;
+  if (practiceStartedAt === undefined || room.practiceResult || !game?.simultaneous ||
+      game.active || game.reveal?.number !== game.total) return;
+  const correct = game.scores[room.host ?? ''] ?? 0;
+  const elapsedMs = Math.max(1_000, now - practiceStartedAt);
+  room.practiceResult = { correct, total: game.total,
+    charactersPerMinute: room.gameId === GAME_ID.TYPING
+      ? Math.round((room.practiceCharacters ?? 0) * 60_000 / elapsedMs) : undefined };
+}
+
+function requirePracticeGame(gameId: GameId) {
+  if (!PRACTICE_GAMES.some(game => game === gameId)) throw Error(ERROR_MESSAGE.PRACTICE_GAME_REQUIRED);
+}
+
+function startRound(room: Room, now: number) {
+  const rules = games[room.gameId];
+  const order = room.players.map(item => item.id);
+  const winnerIndex = rules.race ? -1 : order.findIndex(id => id === room.game?.winner);
+  const first = (winnerIndex + 1) % order.length;
+  const turnOrder = [...order.slice(first), ...order.slice(0, first)];
+  room.game = rules.start(room.mode, turnOrder, now, { technicalWords: room.technicalWords,
+    quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
+    previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
+    previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
+  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous) room.previousQuizDeck = room.game.deck;
+  if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
+  for (const player of room.players) player.ready = false;
+  if (room.practice) {
+    room.practiceStartedAt = now;
+    room.practiceCharacters = 0;
+    room.practiceResult = undefined;
+  }
+}
+
 function sweep(room: Room, now: number) {
   const rules = games[room.gameId];
   const wasActive = room.game?.active === true;
@@ -50,6 +87,7 @@ function sweep(room: Room, now: number) {
   if (!room.players.some(player => player.id === room.host)) room.host = room.players[0]?.id ?? null;
   const elapsed = room.game?.active && room.game.deadline && room.game.deadline <= now;
   rules.tick(room.game, now);
+  if (elapsed && room.practice) recordPracticeResult(room, now);
   recordWin(room, wasActive);
   return expired.length > 0 || spectatorCount !== (room.spectators?.length ?? 0) || elapsed;
 }
@@ -82,7 +120,9 @@ export function createRoomService(update: UpdateRoom): RoomService {
       if (type === MESSAGE.CREATE) {
         if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
         const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords, message.quizDifficulty, message.topicsDifficulty);
-        room = { host: null, players: [], ...settings, game: null, chat: [], chatId: 0, version: 0 };
+        const practice = message.practice === true ? true : undefined;
+        if (practice) requirePracticeGame(settings.gameId);
+        room = { host: null, players: [], ...settings, practice, game: null, chat: [], chatId: 0, version: 0 };
       }
       if (!room) throw Error(ERROR_MESSAGE.ROOM_NOT_FOUND);
       sweep(room, now);
@@ -93,6 +133,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
         member.until = now + LEASE_MS;
         return room;
       }
+      if (room.practice && type === MESSAGE.JOIN) throw Error(ERROR_MESSAGE.PRACTICE_PRIVATE);
       if (members.some(member => member.name === name)) throw Error(ERROR_MESSAGE.DUPLICATE_NAME);
       const member = { name, id, token, until: now + LEASE_MS };
       if (watch) {
@@ -104,6 +145,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
       if (room.players.length >= MAX_PLAYERS) throw Error(ERROR_MESSAGE.ROOM_FULL);
       room.players.push(member);
       room.host ??= id;
+      if (room.practice) startRound(room, now);
       return room;
     });
     const player = state?.players.find(player => player.token === (resumeToken || token));
@@ -123,6 +165,9 @@ export function createRoomService(update: UpdateRoom): RoomService {
         member.id === session.id && member.token === session.token;
       const spectator = room.spectators?.find(matchesSession);
       const player = room.players.find(matchesSession);
+      if (room.practice && (type === MESSAGE.SET_SPECTATOR || type === MESSAGE.CHAT)) {
+        throw Error(ERROR_MESSAGE.PRACTICE_PRIVATE);
+      }
       if (type === MESSAGE.SET_SPECTATOR) {
         if (typeof message.spectator !== 'boolean') throw Error(ERROR_MESSAGE.INVALID_SPECTATOR_ROLE);
         if (!player && !spectator) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
@@ -175,32 +220,23 @@ export function createRoomService(update: UpdateRoom): RoomService {
           player.ready = message.ready;
           break;
         case MESSAGE.START: {
-          if (room.game?.active || room.players.length < 2) throw Error(ERROR_MESSAGE.NOT_ENOUGH_PLAYERS);
+          if (room.game?.active || room.players.length < (room.practice ? 1 : 2)) throw Error(ERROR_MESSAGE.NOT_ENOUGH_PLAYERS);
           if (room.players.some(item => item.id !== room.host && item.ready !== true)) {
             throw Error(ERROR_MESSAGE.PLAYERS_NOT_READY);
           }
-          const order = room.players.map(item => item.id);
-          const winnerIndex = rules.race ? -1 : order.findIndex(id => id === room.game?.winner);
-          const first = (winnerIndex + 1) % order.length;
-          const turnOrder = [...order.slice(first), ...order.slice(0, first)];
-          room.game = rules.start(room.mode, turnOrder, now, { technicalWords: room.technicalWords,
-            quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
-            previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
-            previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
-          if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous) room.previousQuizDeck = room.game.deck;
-          if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
-          for (const item of room.players) item.ready = false;
+          startRound(room, now);
           break;
         }
         case MESSAGE.CONFIGURE: {
           if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
           const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords,
           message.quizDifficulty ?? room.quizDifficulty, message.topicsDifficulty ?? room.topicsDifficulty);
+          if (room.practice) requirePracticeGame(settings.gameId);
           if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
               settings.technicalWords !== (room.technicalWords === true) ||
               settings.quizDifficulty !== (room.quizDifficulty ?? DIFFICULTY.NORMAL) ||
               settings.topicsDifficulty !== (room.topicsDifficulty ?? DIFFICULTY.NORMAL)) {
-            Object.assign(room, settings, { game: null });
+            Object.assign(room, settings, { game: null, practiceResult: undefined });
             for (const item of room.players) item.ready = false;
           }
           break;
@@ -213,6 +249,10 @@ export function createRoomService(update: UpdateRoom): RoomService {
         case MESSAGE.PASS:
           if (changed) throw Error(ERROR_MESSAGE.TURN_CHANGED);
           rules.submit(room.game, player.id, type, value, now, typeof message.round === 'number' ? message.round : undefined);
+          if (room.practice && room.game?.simultaneous && room.game.reveal?.player === player.id) {
+            room.practiceCharacters = (room.practiceCharacters ?? 0) + [...room.game.reveal.answer].length;
+            recordPracticeResult(room, now);
+          }
           break;
         default: throw Error(ERROR_MESSAGE.UNKNOWN_COMMAND);
       }
