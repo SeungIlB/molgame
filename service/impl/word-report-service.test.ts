@@ -36,6 +36,7 @@ test('GitHub issue contains only game context and the reported word', async () =
     assert.deepEqual(JSON.parse(String(options?.body)), {
       title: '[정답 제보] 끝말잇기 · 예시',
       body: '게임: 끝말잇기\n\n주제 또는 초성: 없음\n\n제보 단어: 예시',
+      labels: ['word-addition'],
     });
     return new Response(null, { status: 201 });
   });
@@ -48,5 +49,8 @@ test('a missing server token returns a prefilled public issue without posting', 
   const url = new URL(draft);
   assert.equal(url.origin + url.pathname, 'https://github.com/SeungIlB/molgame/issues/new');
   assert.equal(url.searchParams.get('title'), '[정답 제보] 단어 대결 · 베이스 기타');
-  assert.equal(url.searchParams.get('body'), '게임: 단어 대결\n\n주제 또는 초성: 주제 악기\n\n제보 단어: 베이스 기타');
+  assert.equal(url.searchParams.get('template'), 'word-addition.yml');
+  assert.equal(url.searchParams.get('game'), '단어 대결');
+  assert.equal(url.searchParams.get('topic'), '주제 악기');
+  assert.equal(url.searchParams.get('word'), '베이스 기타');
 });

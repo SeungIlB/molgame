@@ -1,0 +1,29 @@
+name: 단어 추가
+description: 사전이나 주제별 정답 목록에 빠진 단어를 제보합니다.
+title: "[정답 제보] "
+labels: [word-addition]
+body:
+  - type: input
+    id: game
+    attributes:
+      label: 게임
+      placeholder: 예) 단어 대결
+    validations:
+      required: true
+  - type: input
+    id: topic
+    attributes:
+      label: 주제 또는 초성
+      placeholder: 예) 악기
+  - type: input
+    id: word
+    attributes:
+      label: 제보 단어
+      placeholder: 예) 드럼
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: 추가 이유 또는 출처
+      description: 왜 정답으로 인정되어야 하는지, 사전 링크가 있다면 함께 적어 주세요.

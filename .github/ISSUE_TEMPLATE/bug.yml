@@ -1,0 +1,29 @@
+name: 버그 제보
+description: 게임이나 화면에서 발생한 오류를 제보합니다.
+title: "[버그] "
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 재현 방법
+      description: 어떤 게임에서 무엇을 했을 때 문제가 생겼나요?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 결과
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 결과
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 사용 환경
+      placeholder: 예) Windows 11, Chrome

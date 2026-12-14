@@ -2,6 +2,8 @@ const ISSUES_URL = 'https://api.github.com/repos/SeungIlB/molgame/issues';
 const NEW_ISSUE_URL = 'https://github.com/SeungIlB/molgame/issues/new';
 const GITHUB_API_VERSION = '2026-03-10';
 const REQUEST_TIMEOUT_MS = 5000;
+const WORD_ADDITION_LABEL = 'word-addition';
+const WORD_ADDITION_TEMPLATE = 'word-addition.yml';
 
 export interface WordReport {
   game: string;
@@ -18,7 +20,13 @@ function issueFields(report: WordReport) {
 
 export function wordReportDraftUrl(report: WordReport) {
   const url = new URL(NEW_ISSUE_URL);
-  url.search = new URLSearchParams(issueFields(report)).toString();
+  url.search = new URLSearchParams({
+    template: WORD_ADDITION_TEMPLATE,
+    title: issueFields(report).title,
+    game: report.game,
+    topic: report.topic ?? '',
+    word: report.word,
+  }).toString();
   return url.href;
 }
 
@@ -32,7 +40,7 @@ export async function createWordReportIssue(token: string, report: WordReport, r
       'X-GitHub-Api-Version': GITHUB_API_VERSION,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(issueFields(report)),
+    body: JSON.stringify({ ...issueFields(report), labels: [WORD_ADDITION_LABEL] }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   await response.body?.cancel();
