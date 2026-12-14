@@ -4,6 +4,7 @@ export const GAME_ID = {
   TYPING: 'typing',
   QUIZ: 'quiz',
   TOPICS: 'topics',
+  RAIN: 'rain',
 } as const;
 
 export const ROOM_MODE = {
@@ -44,7 +45,10 @@ export const RESUME_TOKEN = /^[a-f0-9]{64}$/;
 export const SESSION_REPLACED = 4001;
 export const MAX_PLAYERS = 8;
 export const MAX_SPECTATORS = 16;
-export const PRACTICE_GAMES = [GAME_ID.QUIZ, GAME_ID.TYPING] as const;
+export const PRACTICE_GAMES = [GAME_ID.QUIZ, GAME_ID.TYPING, GAME_ID.RAIN] as const;
+export const RAIN_LIVES = 5;
+// A word still counts for this long after it reaches the floor, to absorb network delay.
+export const RAIN_GRACE_MS = 500;
 export const MAX_CHAT_LENGTH = 240;
 export const MAX_NAME_LENGTH = 20;
 export const LEASE_MS = 60_000;

@@ -1,12 +1,18 @@
 import type {
-  AnswerAction, GameOptions, Player, RoomMode, ScoreRound, Snapshot, TurnRound, VisibleRound,
+  AnswerAction, GameOptions, Player, RainView, RoomMode, ScoreRound, Snapshot, TurnRound, VisibleRound,
 } from '../shared/protocol.d.ts';
 
 export interface RaceRound extends ScoreRound {
   deck: number[];
 }
 
-export type GameRound = TurnRound | RaceRound;
+export interface RainRound extends RainView {
+  progress: number;
+  nextAt: number;
+  nextId: number;
+}
+
+export type GameRound = TurnRound | RaceRound | RainRound;
 
 interface RoomMember extends Pick<Player, 'wins'> {
   id: string;
@@ -19,7 +25,7 @@ interface Participant extends RoomMember {
   ready?: boolean;
 }
 
-export interface Room extends Omit<Snapshot, 'type' | 'game' | 'players' | 'spectatorCount'> {
+export interface Room extends Omit<Snapshot, 'type' | 'game' | 'players' | 'spectatorCount' | 'serverTime'> {
   players: Participant[];
   spectators?: RoomMember[];
   previousQuizDeck?: number[];

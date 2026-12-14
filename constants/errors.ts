@@ -1,6 +1,6 @@
 export const ERROR_MESSAGE = {
   PRACTICE_PRIVATE: '혼자 연습하는 방입니다.',
-  PRACTICE_GAME_REQUIRED: '혼자 연습에서는 자음퀴즈와 타자 대결을 할 수 있습니다.',
+  PRACTICE_GAME_REQUIRED: '혼자 연습에서는 자음퀴즈, 타자 대결, 산성비를 할 수 있습니다.',
   SPECTATORS_FULL: '관전 인원이 가득 찼습니다.',
   SPECTATOR_READ_ONLY: '관전 중에는 게임과 채팅을 볼 수 있습니다.',
   SWITCH_ROLE_BETWEEN_ROUNDS: '라운드가 끝난 뒤 참가와 관전을 전환할 수 있습니다.',
@@ -41,5 +41,6 @@ export const ERROR_MESSAGE = {
   DICTIONARY_OR_SPECIALIST_WORD_REQUIRED: '사전 명사 또는 등록된 전문용어를 입력하세요.',
   ROUND_PARTICIPATION_REQUIRED: '진행 중인 라운드에 참가해야 합니다.',
   QUESTION_CHANGED: '문제가 바뀌었습니다. 새 문제를 확인하세요.',
+  RAIN_WORD_MISSING: '떨어지는 단어 중에 없습니다.',
   PASS_NOT_ALLOWED: '이 게임에서는 패스할 수 없습니다.',
 } as const;

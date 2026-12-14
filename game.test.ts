@@ -312,11 +312,11 @@ test('room capacity, chat, host settings and reconnect', async t => {
   outsider.send({ type: 'join', name: '연습관전', code: soloSession.code, spectator: true });
   await outsider.find('error', message => /혼자 연습/.test(message.message));
   for (let round = 1; round <= 5; round++) {
-    assert.ok(practice.game?.simultaneous);
+    assert.ok(practice.game?.simultaneous && !practice.game.falling);
     const after = practice.version;
     solo.send({ type: 'word', round, value: practice.game.prompt });
     practice = await solo.find('state', state => state.version > after &&
-      state.game?.simultaneous === true && state.game.reveal?.number === round);
+      state.game?.simultaneous === true && !state.game.falling && state.game.reveal?.number === round);
   }
   assert.equal(practice.practiceResult?.correct, 5);
   assert.equal(practice.practiceResult?.total, 5);
@@ -326,4 +326,29 @@ test('room capacity, chat, host settings and reconnect', async t => {
   solo.send({ type: 'start' });
   const restarted = await solo.find('state', state => state.version > finished && state.game?.active === true);
   assert.equal(restarted.practiceResult, undefined);
+
+  const rainHost = await client();
+  rainHost.send({ type: 'create', name: '비방장', gameId: 'rain' });
+  const rainRoom = await rainHost.find('joined');
+  const rainGuest = await client();
+  rainGuest.send({ type: 'join', name: '비참가', code: rainRoom.code });
+  const rainMember = await rainGuest.find('joined');
+  rainGuest.send({ type: 'ready', ready: true });
+  await rainHost.find('state', state => state.players.some(player => player.ready));
+  rainHost.send({ type: 'start' });
+  const raining = await rainGuest.find('state', state => state.game?.active === true);
+  assert.ok(raining.game?.falling);
+  assert.ok(Math.abs(raining.serverTime - Date.now()) < 5_000);
+  assert.ok(!('nextAt' in raining.game));
+  const [firstDrop] = raining.game.drops;
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, firstDrop.at - Date.now())));
+  // Both players clear their own copy of the same word.
+  rainHost.send({ type: 'word', value: firstDrop.word });
+  rainGuest.send({ type: 'word', value: firstDrop.word });
+  const bothCleared = await rainHost.find('state', state => state.game?.falling === true &&
+    state.game.scores[rainRoom.id] === 1 && state.game.scores[rainMember.id] === 1);
+  assert.ok(bothCleared.game?.falling && !bothCleared.game.drops.some(drop => drop.id === firstDrop.id));
+  rainGuest.send({ type: 'quit' });
+  const survived = await rainHost.find('state', state => state.game?.active === false && state.game.winner === rainRoom.id);
+  assert.equal(survived.players[0].wins, 1);
 });

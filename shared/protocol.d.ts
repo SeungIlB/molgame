@@ -22,6 +22,7 @@ export interface BaseRound {
 
 export interface TurnRound extends BaseRound {
   simultaneous?: false;
+  falling?: false;
   mode: TurnMode;
   turn: number;
   prompt?: string;
@@ -39,6 +40,7 @@ export interface Reveal {
 
 export interface ScoreRound extends BaseRound {
   simultaneous: true;
+  falling?: false;
   round: number;
   total: number;
   scores: Record<string, number>;
@@ -46,7 +48,29 @@ export interface ScoreRound extends BaseRound {
 }
 
 export type ScoreView = ScoreRound & { prompt: string };
-export type VisibleRound = TurnRound | ScoreView;
+
+export interface RainDrop {
+  id: number;
+  word: string;
+  /** Horizontal position, from 0 (left edge) to 100 (right edge). */
+  x: number;
+  /** Server times at which the word appears and reaches the floor. */
+  at: number;
+  lands: number;
+}
+
+/** `order` holds the players still alive; the records also keep eliminated players. */
+export interface RainView extends BaseRound {
+  simultaneous: true;
+  falling: true;
+  level: number;
+  drops: RainDrop[];
+  cleared: Record<string, number[]>;
+  lives: Record<string, number>;
+  scores: Record<string, number>;
+}
+
+export type VisibleRound = TurnRound | ScoreView | RainView;
 
 export interface Player {
   id: string;
@@ -72,6 +96,7 @@ export interface Snapshot {
   chat: ChatMessage[];
   chatId: number;
   version: number;
+  serverTime: number;
   quizDifficulty?: GameDifficulty;
   topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;

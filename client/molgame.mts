@@ -86,20 +86,23 @@ function connect() {
     }
     if (message.type !== MESSAGE.STATE || !session) return;
     const { players, game, chat, host } = message;
-    round = game?.simultaneous ? game.round : undefined;
+    round = game?.simultaneous && !game.falling ? game.round : undefined;
     const ownId = session.id;
     ready = players.find(player => player.id === ownId)?.ready === true;
     for (const item of chat) {
       if (item.id > lastChat) print(`[채팅] ${item.name}  ${item.value}`);
     }
     lastChat = chat.at(-1)?.id ?? 0;
-    const summary = JSON.stringify([players, host, game]);
+    const summary = JSON.stringify([players, host, game?.falling ? [game.active, game.lives, game.winner] : game]);
     if (summary === lastGame) return;
     lastGame = summary;
     const playerName = (id: string) => players.find(player => player.id === id)?.name ?? TEXT.FORMER_PLAYER;
     print(`참가 ${players.length}/${MAX_PLAYERS}  ${players.map(player => player.name + (player.id === host ? ' (방장)' : game?.active ? '' : player.ready ? ' (준비)' : ' (대기)')).join(', ')}`);
     print(players.map(player => player.name + ' ' + (player.wins ?? 0) + TEXT.WINS_SUFFIX).join(' · '));
-    if (game?.active) {
+    if (game?.falling && game.active) {
+      print(TEXT.RAIN_WEB_ONLY + Object.entries(game.lives)
+        .map(([id, lives]) => playerName(id) + ' ' + (lives ? TEXT.RAIN_LIVES_PREFIX + lives : TEXT.RAIN_OUT)).join(' · '));
+    } else if (game?.active && !game.falling) {
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
       const word = game.words.at(-1);
       const initials = game.simultaneous ? undefined : game.initials;

@@ -1,11 +1,12 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RAIN_LIVES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
 import { typing } from '../../games/typing.ts';
 import { quiz } from '../../games/quiz.ts';
 import { topics } from '../../games/topics.ts';
+import { rain } from '../../games/rain.ts';
 import type { GameRules, IncomingMessage, Room, RoomSession } from '../../models/room.ts';
 import type { UpdateRoom } from '../../repository/room-repository.ts';
 import type { GameId, Snapshot } from '../../shared/protocol.d.ts';
@@ -17,6 +18,7 @@ const games: Record<GameId, GameRules> = {
   [GAME_ID.TYPING]: typing,
   [GAME_ID.QUIZ]: quiz,
   [GAME_ID.TOPICS]: topics,
+  [GAME_ID.RAIN]: rain,
 };
 const CHAT_HISTORY_LIMIT = 30;
 const HEX_ENCODING = 'hex';
@@ -32,7 +34,7 @@ function snapshot(state: Room): Snapshot {
   const view = rules.view ? rules.view(game) : game?.simultaneous ? null : game;
   return { type: MESSAGE.STATE, ...rest, game: view && !view.simultaneous && initials ? { ...view, initials } : view,
     players: players.map(({ id, name, ready, wins }) => ({ id, name, ready: ready === true, wins: wins ?? 0 })),
-    spectatorCount: spectators?.length ?? 0 };
+    spectatorCount: spectators?.length ?? 0, serverTime: Date.now() };
 }
 
 function recordWin(room: Room, wasActive: boolean) {
@@ -43,12 +45,14 @@ function recordWin(room: Room, wasActive: boolean) {
 
 function recordPracticeResult(room: Room, now: number) {
   const { game, practiceStartedAt } = room;
-  if (practiceStartedAt === undefined || room.practiceResult || !game?.simultaneous ||
-      game.active || game.reveal?.number !== game.total) return;
+  if (practiceStartedAt === undefined || room.practiceResult || !game?.simultaneous || game.active) return;
+  const completed = game.falling ? game.lives[room.host ?? ''] === 0 : game.reveal?.number === game.total;
+  if (!completed) return;
   const correct = game.scores[room.host ?? ''] ?? 0;
+  const total = game.falling ? correct + RAIN_LIVES : game.total;
   const elapsedMs = Math.max(1_000, now - practiceStartedAt);
-  room.practiceResult = { correct, total: game.total,
-    charactersPerMinute: room.gameId === GAME_ID.TYPING
+  room.practiceResult = { correct, total,
+    charactersPerMinute: room.gameId === GAME_ID.TYPING || room.gameId === GAME_ID.RAIN
       ? Math.round((room.practiceCharacters ?? 0) * 60_000 / elapsedMs) : undefined };
 }
 
@@ -66,7 +70,7 @@ function startRound(room: Room, now: number) {
     quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
     previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
     previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
-  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous) room.previousQuizDeck = room.game.deck;
+  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous && !room.game.falling) room.previousQuizDeck = room.game.deck;
   if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
   for (const player of room.players) player.ready = false;
   if (room.practice) {
@@ -247,9 +251,12 @@ export function createRoomService(update: UpdateRoom): RoomService {
           break;
         case MESSAGE.WORD:
         case MESSAGE.PASS:
-          if (changed) throw Error(ERROR_MESSAGE.TURN_CHANGED);
+          // Falling words land all the time, so that alone must not void what a player just typed.
+          if (changed && !room.game?.falling) throw Error(ERROR_MESSAGE.TURN_CHANGED);
           rules.submit(room.game, player.id, type, value, now, typeof message.round === 'number' ? message.round : undefined);
-          if (room.practice && room.game?.simultaneous && room.game.reveal?.player === player.id) {
+          if (room.practice && room.game?.falling) {
+            room.practiceCharacters = (room.practiceCharacters ?? 0) + [...value].length;
+          } else if (room.practice && room.game?.simultaneous && !room.game.falling && room.game.reveal?.player === player.id) {
             room.practiceCharacters = (room.practiceCharacters ?? 0) + [...room.game.reveal.answer].length;
             recordPracticeResult(room, now);
           }
