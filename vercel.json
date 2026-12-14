@@ -1,4 +1,5 @@
 {
+  "regions": ["icn1"],
   "outputDirectory": "public",
   "functions": {
     "api/game.ts": {
