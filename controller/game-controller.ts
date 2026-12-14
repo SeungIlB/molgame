@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createRoomRepository } from '../repository/room-repository.ts';
 import { createRoomService } from '../service/impl/room-service.ts';
-import { createWordReportService, REPORT_RECEIVED } from '../service/impl/word-report-service.ts';
+import { createWordReportService, REPORT_DRAFT_READY, REPORT_RECEIVED } from '../service/impl/word-report-service.ts';
 import type { IncomingMessage, Room, RoomSession } from '../models/room.ts';
 import type { ServerMessage } from '../shared/protocol.d.ts';
 
@@ -78,8 +78,8 @@ async function dispatch(ws: GameSocket, message: IncomingMessage) {
   }
   if (message.type === MESSAGE.REPORT_WORD) {
     try {
-      await reportWord(ws.session, message.value, message.gameId, message.topic, now);
-      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: true, message: REPORT_RECEIVED });
+      const draftUrl = await reportWord(ws.session, message.value, message.gameId, message.topic, now);
+      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: true, draftUrl, message: draftUrl ? REPORT_DRAFT_READY : REPORT_RECEIVED });
     } catch (error) {
       const detail = error instanceof Error ? error.message : '';
       send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: false, message: /[가-힣]/.test(detail) ? detail : ERROR_MESSAGE.REPORT_FAILED });

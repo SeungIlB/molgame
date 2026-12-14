@@ -15,7 +15,8 @@ type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnical
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
     'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
-    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat', HTMLElement>;
+    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat', HTMLElement>
+  & Record<'reportDraft', HTMLAnchorElement>;
 
 type DocumentPictureInPicture = {
   readonly window: Window | null;
@@ -123,6 +124,7 @@ function action(message: RoomCommand) {
 function setReportForm(open: boolean) {
   $('reportForm').hidden = !open;
   $('reportWord').setAttribute('aria-expanded', String(open));
+  if (!open) $('reportDraft').hidden = true;
 }
 
 function reportTopic(snapshot: Snapshot | null | undefined) {
@@ -173,7 +175,11 @@ function connect() {
     const message: ServerMessage = JSON.parse(event.data);
     if (message.type === MESSAGE.WORD_REPORT_RESULT) {
       $('sendReport').disabled = false;
-      if (message.ok) {
+      if (message.ok && message.draftUrl && !$('reportForm').hidden) {
+        const link = $('reportDraft');
+        link.href = message.draftUrl;
+        link.hidden = false;
+      } else if (message.ok) {
         setReportForm(false);
         $('reportValue').value = '';
       }
@@ -477,6 +483,7 @@ $('reportForm').onsubmit = event => {
   event.preventDefault();
   const value = $('reportValue').value.trim();
   if (!state || !value || $('sendReport').disabled) return;
+  $('reportDraft').hidden = true;
   if (!send({ type: MESSAGE.REPORT_WORD, value, gameId: state.gameId, topic: reportTopic(state) })) {
     system(TEXT.RESTORING_CONNECTION, 'error');
     return;

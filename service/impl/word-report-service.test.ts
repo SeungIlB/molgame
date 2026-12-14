@@ -40,3 +40,13 @@ test('GitHub issue contains only game context and the reported word', async () =
     return new Response(null, { status: 201 });
   });
 });
+
+test('a missing server token returns a prefilled public issue without posting', async () => {
+  const submit = createWordReportService(async () => room, async () => assert.fail(), '', async () => assert.fail());
+  const draft = await submit(session, '베이스 기타', 'topics', '주제 악기', 0);
+  assert.ok(draft);
+  const url = new URL(draft);
+  assert.equal(url.origin + url.pathname, 'https://github.com/SeungIlB/molgame/issues/new');
+  assert.equal(url.searchParams.get('title'), '[정답 제보] 단어 대결 · 베이스 기타');
+  assert.equal(url.searchParams.get('body'), '게임: 단어 대결\n\n주제 또는 초성: 주제 악기\n\n제보 단어: 베이스 기타');
+});

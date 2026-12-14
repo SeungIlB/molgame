@@ -1,4 +1,5 @@
 const ISSUES_URL = 'https://api.github.com/repos/SeungIlB/molgame/issues';
+const NEW_ISSUE_URL = 'https://github.com/SeungIlB/molgame/issues/new';
 const GITHUB_API_VERSION = '2026-03-10';
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -6,6 +7,19 @@ export interface WordReport {
   game: string;
   topic?: string;
   word: string;
+}
+
+function issueFields(report: WordReport) {
+  return {
+    title: `[정답 제보] ${report.game} · ${report.word}`,
+    body: `게임: ${report.game}\n\n주제 또는 초성: ${report.topic ?? '없음'}\n\n제보 단어: ${report.word}`,
+  };
+}
+
+export function wordReportDraftUrl(report: WordReport) {
+  const url = new URL(NEW_ISSUE_URL);
+  url.search = new URLSearchParams(issueFields(report)).toString();
+  return url.href;
 }
 
 export async function createWordReportIssue(token: string, report: WordReport, request = fetch) {
@@ -18,10 +32,7 @@ export async function createWordReportIssue(token: string, report: WordReport, r
       'X-GitHub-Api-Version': GITHUB_API_VERSION,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      title: `[정답 제보] ${report.game} · ${report.word}`,
-      body: `게임: ${report.game}\n\n주제 또는 초성: ${report.topic ?? '없음'}\n\n제보 단어: ${report.word}`,
-    }),
+    body: JSON.stringify(issueFields(report)),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   await response.body?.cancel();

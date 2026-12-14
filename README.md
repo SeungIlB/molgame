@@ -27,7 +27,7 @@ Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기�
 
 끝말잇기, 훈민정음, 단어 대결에서 제보한 단어는 [공개 GitHub Issues](https://github.com/SeungIlB/molgame/issues)에 등록됩니다. 게임 종류와 해당 주제 또는 초성만 단어와 함께 전송합니다.
 
-배포 시 `SeungIlB/molgame` 저장소에만 접근할 수 있고 **Issues: Read and write** 권한을 가진 fine-grained 토큰을 Vercel Production의 `GITHUB_REPORT_TOKEN`에 추가한 뒤 재배포합니다.
+서버 토큰이 비어 있으면 **GitHub에서 이슈 제출** 링크를 표시합니다. 링크를 열어 GitHub에서 제출하면 접수됩니다. 자동 접수를 켜려면 `SeungIlB/molgame` 저장소에만 **Issues: Read and write** 권한이 있는 fine-grained 토큰을 Vercel Production의 `GITHUB_REPORT_TOKEN`에 등록하고 재배포합니다.
 
 ## PowerShell에서 플레이
 

@@ -94,7 +94,7 @@ export interface ResumeSession {
 }
 
 export type ServerMessage = Snapshot | Joined | { type: typeof MESSAGE.ERROR; message: string } |
-  { type: typeof MESSAGE.WORD_REPORT_RESULT; ok: boolean; message: string };
+  { type: typeof MESSAGE.WORD_REPORT_RESULT; ok: boolean; message: string; draftUrl?: string };
 
 export interface GameSelection extends GameOptions {
   gameId: GameId;
