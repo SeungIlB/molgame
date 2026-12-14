@@ -193,6 +193,9 @@ test('room capacity, chat, host settings and reconnect', async t => {
   watcher.send({ type: 'setSpectator', spectator: false });
   await watcher.find('error', message => /방이 가득/.test(message.message));
   watcher.send({ type: 'chat', value: '관전자 메시지' });
+  const spectatorChat = await host.find('state', message => message.chat.some(item => item.value === '관전자 메시지'));
+  assert.equal(spectatorChat.chat.at(-1)?.name, '관전자');
+  watcher.send({ type: 'word', value: '사과' });
   await watcher.find('error', message => /관전 중/.test(message.message));
   const resumedWatch = await client();
   resumedWatch.send({ type: 'join', name: '관전자', code, token: watchSession.token, spectator: false });
@@ -202,7 +205,7 @@ test('room capacity, chat, host settings and reconnect', async t => {
   resumedWatch.send({ type: 'quit' });
   await host.find('state', message => message.version > watching.version && message.spectatorCount === 0);
   members[0].peer.send({ type: 'chat', value: '안녕하세요' });
-  const chat = await host.find('state', message => message.chat[0]?.value === '안녕하세요');
+  const chat = await host.find('state', message => message.chat.at(-1)?.value === '안녕하세요');
   assert.ok(chat.players.every(player => !('token' in player)));
   const guest = members[0].peer;
   guest.send({ type: 'configure', gameId: 'quiz' });

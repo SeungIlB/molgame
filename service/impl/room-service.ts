@@ -191,6 +191,15 @@ export function createRoomService(update: UpdateRoom): RoomService {
         }
         return room;
       }
+      if (type === MESSAGE.CHAT) {
+        const sender = player ?? spectator;
+        if (!sender) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
+        if (!value || value.length > MAX_CHAT_LENGTH || /[\p{C}\p{Zl}\p{Zp}]/u.test(value)) throw Error(ERROR_MESSAGE.INVALID_CHAT);
+        room.chat.push({ id: ++room.chatId, name: sender.name, value });
+        room.chat = room.chat.slice(-CHAT_HISTORY_LIMIT);
+        sender.until = now + LEASE_MS;
+        return room;
+      }
       if (spectator) {
         if (type === MESSAGE.QUIT) {
           room.spectators = room.spectators?.filter(member => member !== spectator);
@@ -212,11 +221,6 @@ export function createRoomService(update: UpdateRoom): RoomService {
           room.players = room.players.filter(item => item !== player);
           if (room.host === player.id) room.host = room.players[0]?.id ?? null;
           rules.leave(room.game, player.id, now);
-          break;
-        case MESSAGE.CHAT:
-          if (!value || value.length > MAX_CHAT_LENGTH || /[\p{C}\p{Zl}\p{Zp}]/u.test(value)) throw Error(ERROR_MESSAGE.INVALID_CHAT);
-          room.chat.push({ id: ++room.chatId, name: player.name, value });
-          room.chat = room.chat.slice(-CHAT_HISTORY_LIMIT);
           break;
         case MESSAGE.READY:
           if (player.id === room.host || room.game?.active) throw Error(ERROR_MESSAGE.READY_NOT_ALLOWED);

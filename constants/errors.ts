@@ -2,7 +2,7 @@ export const ERROR_MESSAGE = {
   PRACTICE_PRIVATE: '혼자 연습하는 방입니다.',
   PRACTICE_GAME_REQUIRED: '혼자 연습에서는 자음퀴즈, 타자 대결, 산성비를 할 수 있습니다.',
   SPECTATORS_FULL: '관전 인원이 가득 찼습니다.',
-  SPECTATOR_READ_ONLY: '관전 중에는 게임과 채팅을 볼 수 있습니다.',
+  SPECTATOR_READ_ONLY: '관전 중에는 답을 제출하거나 게임을 조작할 수 없습니다.',
   SWITCH_ROLE_BETWEEN_ROUNDS: '라운드가 끝난 뒤 참가와 관전을 전환할 수 있습니다.',
   INVALID_SPECTATOR_ROLE: '참가 또는 관전 상태를 확인해 주세요.',
   REPORT_INVALID_WORD: '제보할 단어는 1~40자의 문자, 숫자, 공백 및 붙임표로 입력하세요.',

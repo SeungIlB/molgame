@@ -359,7 +359,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('end').disabled = !game?.active;
   $('pass').disabled = !myTurn;
   $('pass').hidden = watching || mode === ROOM_MODE.RACE;
-  $('wordForm').hidden = $('chatForm').hidden = watching;
+  $('wordForm').hidden = watching;
   $('submitWord').disabled = !canAnswer;
   $('word').maxLength = mode === ROOM_MODE.RACE ? MAX_CHAT_LENGTH : MAX_NAME_LENGTH;
   $('word').placeholder = mode === ROOM_MODE.RACE ? TEXT.ANSWER_PLACEHOLDER : TEXT.WORD_PLACEHOLDER;
