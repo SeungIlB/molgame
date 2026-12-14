@@ -1,4 +1,5 @@
 import { createRace } from './race.ts';
+import { extraTypingSentences } from './typing-sentences.ts';
 
 const sentences = [
   '종이컵에 물을 따라 창가에 놓았습니다.',
@@ -52,6 +53,7 @@ const sentences = [
   '친구가 "정말 10분이면 돼?"라고 묻자, 나는 "글쎄, 15분은 걸릴걸."이라고 답했다.',
   '시험 때 외운 공식을 다시 펼쳐 보았다: (3 + 5) x 2 = 16.',
   '그가 보낸 메시지는 짧았다. "파일 이름: 초안-2. 수정할 곳이 있으면 알려 줘!"',
+  ...extraTypingSentences,
 ];
 export const typing = createRace(sentences.map(answer => ({ prompt: answer, answer })), 30_000,
   '띄어쓰기와 문장 부호까지 문장 그대로 입력하세요.');
