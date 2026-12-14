@@ -68,6 +68,10 @@ header small { margin: auto 0 auto auto; color: var(--muted); text-align: end; }
 aside, article { padding: 17px var(--gutter); min-width: 0; }
 .room-sidebar { display: flex; flex-direction: column; gap: 20px; border-right: 1px solid var(--line); }
 .room-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.feedback-links { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.9em; }
+.feedback-links a { color: var(--muted); text-underline-offset: 3px; }
+.feedback-links a:hover, .feedback-links a:focus-visible { color: var(--accent); }
+#lobby .feedback-links { margin-top: 12px; }
 .room-invite, .room-roster { min-width: 0; }
 .room-code { color: var(--accent); overflow-wrap: anywhere; }
 h1, h2, p { margin: 0 0 8px; }
@@ -174,6 +178,7 @@ button.primary:disabled { color: #858991; }
   .room-invite { display: block; }
   .room-invite h2 { margin-bottom: 2px; }
   .room-links { margin-top: 4px; }
+  .room-sidebar .feedback-links { grid-column: 1 / -1; }
   .room-roster #players {
     display: block;
     max-height: 58px;

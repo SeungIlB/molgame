@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0d0d">
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
-<link rel="stylesheet" href="/game.css">
+<link rel="stylesheet" href="/game.css?v=feedback-links">
 <script type="module" src="/game.js?v=report-draft"></script>
 </head>
 <body>
@@ -28,6 +28,10 @@
 </div>
 </form>
 <p id="notice" role="status"></p>
+<nav class="feedback-links" aria-label="개발 제보">
+<a href="https://github.com/SeungIlB/molgame/issues/new?template=bug.yml" target="_blank" rel="noopener noreferrer">버그 제보</a>
+<a href="https://github.com/SeungIlB/molgame/issues/new?template=feature.yml" target="_blank" rel="noopener noreferrer">기능 제안</a>
+</nav>
 </section>
 <section class="shell" id="shell" hidden aria-label="게임 방">
 <aside class="room-sidebar">
@@ -46,6 +50,10 @@
 <ul id="players"></ul>
 <small id="spectatorCount" hidden></small>
 </div>
+<nav class="feedback-links" aria-label="개발 제보">
+<a href="https://github.com/SeungIlB/molgame/issues/new?template=bug.yml" target="_blank" rel="noopener noreferrer">버그 제보</a>
+<a href="https://github.com/SeungIlB/molgame/issues/new?template=feature.yml" target="_blank" rel="noopener noreferrer">기능 제안</a>
+</nav>
 </aside>
 <article>
 <div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p><p id="practiceResult" role="status" hidden></p></div>
