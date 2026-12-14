@@ -106,6 +106,8 @@ export interface ChatMessage {
   id: number;
   name: string;
   value: string;
+  /** The sender's own number for the message, which tells a resent one apart from a new one. */
+  seq?: number;
 }
 
 export interface Snapshot {
@@ -143,7 +145,9 @@ export interface ResumeSession {
 }
 
 export type ServerMessage = Snapshot | Joined | { type: typeof MESSAGE.ERROR; message: string } |
-  { type: typeof MESSAGE.WORD_REPORT_RESULT; ok: boolean; message: string; draftUrl?: string };
+  { type: typeof MESSAGE.WORD_REPORT_RESULT; ok: boolean; message: string; draftUrl?: string } |
+  { type: typeof MESSAGE.CHAT_RESULT; seq: number; ok: true } |
+  { type: typeof MESSAGE.CHAT_RESULT; seq: number; ok: false; message: string };
 
 export interface GameSelection extends GameOptions {
   gameId: GameId;
@@ -158,7 +162,7 @@ export type RoomCommand =
   | { type: typeof MESSAGE.TICK | typeof MESSAGE.QUIT | typeof MESSAGE.START | typeof MESSAGE.END | typeof MESSAGE.PASS }
   | { type: typeof MESSAGE.READY; ready: boolean }
   | { type: typeof MESSAGE.SET_SPECTATOR; spectator: boolean }
-  | { type: typeof MESSAGE.CHAT; value: string }
+  | { type: typeof MESSAGE.CHAT; value: string; seq?: number }
   | { type: typeof MESSAGE.REPORT_WORD; value: string; gameId: GameId; topic?: string }
   | { type: typeof MESSAGE.WORD; value: string; round?: number }
   | { type: typeof MESSAGE.PROGRESS; line: number; typed: number; typo: boolean }

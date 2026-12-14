@@ -207,6 +207,16 @@ test('room capacity, chat, host settings and reconnect', async t => {
   members[0].peer.send({ type: 'chat', value: '안녕하세요' });
   const chat = await host.find('state', message => message.chat.at(-1)?.value === '안녕하세요');
   assert.ok(chat.players.every(player => !('token' in player)));
+  // A client that never saw the confirmation sends the same number again, which must not post twice.
+  for (let i = 0; i < 2; i++) members[0].peer.send({ type: 'chat', value: '한 번만 👨‍👩‍👧', seq: 7 });
+  await members[0].peer.find('chatResult', message => message.seq === 7 && message.ok);
+  members[0].peer.send({ type: 'chat', value: '보이지 않는\u200b글자', seq: 8 });
+  const refusal = await members[0].peer.find('chatResult', message => message.seq === 8);
+  assert.ok(!refusal.ok && /채팅은/.test(refusal.message));
+  members[0].peer.send({ type: 'chat', value: '다음', seq: 9 });
+  const resent = await host.find('state', message => message.chat.at(-1)?.value === '다음');
+  assert.deepEqual(resent.chat.slice(-3).map(item => item.value), ['안녕하세요', '한 번만 👨‍👩‍👧', '다음']);
+  assert.ok(resent.players.every(player => !('chatSeq' in player)));
   const guest = members[0].peer;
   guest.send({ type: 'configure', gameId: 'quiz' });
   await guest.find('error', message => /방장/.test(message.message));
@@ -217,7 +227,7 @@ test('room capacity, chat, host settings and reconnect', async t => {
   assert.equal(settings.mode, 'timed');
   assert.equal(settings.technicalWords, false);
   assert.equal(settings.players.length, 8);
-  assert.deepEqual(settings.chat, chat.chat);
+  assert.deepEqual(settings.chat, resent.chat);
   host.send({ type: 'start' });
   await host.find('error', message => /모든 참가자/.test(message.message));
   guest.send({ type: 'ready', ready: true });
@@ -240,7 +250,7 @@ test('room capacity, chat, host settings and reconnect', async t => {
   assert.equal(switched.mode, 'race');
   assert.equal(switched.game, null);
   assert.ok(switched.players.every(player => !player.ready));
-  assert.deepEqual(switched.chat, chat.chat);
+  assert.deepEqual(switched.chat, resent.chat);
   assert.equal(switched.quizQuestions, 5);
   host.send({ type: 'configure', gameId: 'quiz', quizQuestions: 20 });
   const longer = await guest.find('state', message => message.gameId === 'quiz' && message.quizQuestions === 20);

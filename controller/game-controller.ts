@@ -52,6 +52,11 @@ const repository = createRoomRepository((code, state) => {
 const service = createRoomService(repository.update);
 const reportWord = createWordReportService(service.read, repository.reserveReport);
 
+function describe(error: unknown, fallback: string) {
+  const detail = error instanceof Error ? error.message : '';
+  return /[가-힣]/.test(detail) ? detail : fallback;
+}
+
 function detach(ws: GameSocket) {
   const code = ws.session?.code;
   if (!code) return;
@@ -81,12 +86,21 @@ async function dispatch(ws: GameSocket, message: IncomingMessage) {
       const draftUrl = await reportWord(ws.session, message.value, message.gameId, message.topic, now);
       send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: true, draftUrl, message: draftUrl ? REPORT_DRAFT_READY : REPORT_RECEIVED });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : '';
-      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: false, message: /[가-힣]/.test(detail) ? detail : ERROR_MESSAGE.REPORT_FAILED });
+      send(ws, { type: MESSAGE.WORD_REPORT_RESULT, ok: false, message: describe(error, ERROR_MESSAGE.REPORT_FAILED) });
     }
     return;
   }
-  await service.dispatch(ws.session, message, ws.renewed, now);
+  const chatSeq = message.type === MESSAGE.CHAT && typeof message.seq === 'number' ? message.seq : undefined;
+  try {
+    const latest = await service.dispatch(ws.session, message, ws.renewed, now);
+    // Catches up a player whose instance missed an update, even when this message changed nothing.
+    if (latest) snapshot(ws, latest);
+  } catch (error) {
+    if (chatSeq === undefined) throw error;
+    send(ws, { type: MESSAGE.CHAT_RESULT, seq: chatSeq, ok: false, message: describe(error, ERROR_MESSAGE.REQUEST_FAILED) });
+    return;
+  }
+  if (chatSeq !== undefined) send(ws, { type: MESSAGE.CHAT_RESULT, seq: chatSeq, ok: true });
   const routine = message.type === MESSAGE.TICK || message.type === MESSAGE.PROGRESS;
   if (!routine || now - ws.renewed >= RENEW_INTERVAL_MS) ws.renewed = now;
   if (message.type === MESSAGE.QUIT) ws.close(CLOSE_NORMAL);
@@ -137,8 +151,7 @@ sockets.on('connection', (ws, req) => {
       }
       await dispatch(ws, message as IncomingMessage);
     }).catch((error: unknown) => {
-      const detail = error instanceof Error ? error.message : '';
-      send(ws, { type: MESSAGE.ERROR, message: /[가-힣]/.test(detail) ? detail : ERROR_MESSAGE.REQUEST_FAILED });
+      send(ws, { type: MESSAGE.ERROR, message: describe(error, ERROR_MESSAGE.REQUEST_FAILED) });
     }).finally(() => { pending--; });
   });
 });

@@ -19,6 +19,7 @@ interface RoomMember extends Pick<Player, 'wins'> {
   name: string;
   token: string;
   until: number;
+  chatSeq?: number;
 }
 
 interface Participant extends RoomMember {

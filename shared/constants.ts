@@ -33,6 +33,7 @@ export const MESSAGE = {
   ERROR: 'error',
   REPORT_WORD: 'reportWord',
   WORD_REPORT_RESULT: 'wordReportResult',
+  CHAT_RESULT: 'chatResult',
   SET_SPECTATOR: 'setSpectator',
 } as const;
 
@@ -60,6 +61,10 @@ export const LEASE_MS = 60_000;
 export const RENEW_INTERVAL_MS = 20_000;
 export const HANDSHAKE_MS = 8_000;
 export const RECONNECT_WINDOW_MS = 55_000;
+// The host cuts every connection after about 300 seconds and already ignores it for the last few,
+// so the browser moves to a new one earlier: between rounds if it can, otherwise during one.
+export const REFRESH_IDLE_MS = 200_000;
+export const REFRESH_ACTIVE_MS = 280_000;
 export const NORMALIZATION = 'NFC';
 
 export const DIFFICULTY = { EASY: 'easy', NORMAL: 'normal', HARD: 'hard' } as const;

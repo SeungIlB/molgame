@@ -268,4 +268,6 @@ button.primary:disabled { color: #858991; }
   .install-text :is(.done, .next ~ .next) { display: none; }
   .live :is(#modeLabel, .console-status p:has(#hint)) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .log p { animation: none; } }
+.log .waiting { animation: waiting 0s 1s both; }
+@keyframes waiting { from { opacity: 1; } to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .log p:not(.waiting) { animation: none; } }

@@ -1,6 +1,7 @@
 import { TEXT } from './text.ts';
 import { GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_PLAYERS, MESSAGE, PRODUCTION_ORIGIN, RECONNECT_WINDOW_MS, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import { createInterface } from 'node:readline';
+import { createChatOutbox } from './chat-outbox.ts';
 import type { ClientMessage, GameId, Joined, JoinRequest, ServerMessage } from '../shared/protocol.d.ts';
 const production = PRODUCTION_ORIGIN.replace('https:', SECURE_SOCKET_PROTOCOL) + GAME_PATH;
 const args = process.argv.slice(2);
@@ -32,6 +33,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let failures = 0;
 let round: number | undefined;
 let ready = false;
+const chatOutbox = createChatOutbox(message => !!session && !retrySince && send(message));
 const print = (text: string) => {
   if (process.stdout.isTTY) process.stdout.write('\r\x1b[2K');
   console.log(text);
@@ -44,7 +46,9 @@ function stop() {
   rl.close();
 }
 function send(message: ClientMessage) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  ws.send(JSON.stringify(message));
+  return true;
 }
 function connect() {
   ws = new WebSocket(url);
@@ -66,6 +70,11 @@ function connect() {
   });
   ws.addEventListener('message', event => {
     const message: ServerMessage = JSON.parse(event.data);
+    if (message.type === MESSAGE.CHAT_RESULT) {
+      chatOutbox.settle(message.seq);
+      if (!message.ok) print(message.message);
+      return;
+    }
     if (message.type === MESSAGE.ERROR) {
       print(message.message);
       if (!session || retrySince) stop();
@@ -76,6 +85,7 @@ function connect() {
       const firstJoin = !session;
       session = message;
       retrySince = undefined;
+      chatOutbox.reconnected();
       if (firstJoin) {
         print(TEXT.INVITE_CODE_PREFIX + message.code);
         print(TEXT.JOIN_FILE_PREFIX + PRODUCTION_ORIGIN + '/molgame.mjs');
@@ -134,8 +144,10 @@ rl.on('line', line => {
     send({ type: MESSAGE.QUIT });
     timer = setTimeout(stop, 1500);
   } else if (!value) return;
+  else if (session && value.startsWith('/chat ')) {
+    if (chatOutbox.add(value.slice(6).trim()) === null) print(TEXT.WAIT_FOR_CONNECTION);
+  }
   else if (ws.readyState !== WebSocket.OPEN || !session || retrySince) print(TEXT.WAIT_FOR_CONNECTION);
-  else if (value.startsWith('/chat ')) send({ type: MESSAGE.CHAT, value: value.slice(6) });
   else if (value === '/ready') send({ type: MESSAGE.READY, ready: !ready });
   else if (value === '/start' || value === '/pass' || value === '/end') send({ type: value.slice(1) as typeof MESSAGE.START | typeof MESSAGE.PASS | typeof MESSAGE.END });
   else if (value.startsWith('/')) print(TEXT.USE_HELP);

@@ -23,6 +23,8 @@ const games: Record<GameId, GameRules> = {
   [GAME_ID.INSTALL]: install,
 };
 const CHAT_HISTORY_LIMIT = 30;
+/** Control and invisible characters, except the joiner inside emoji such as 👨‍👩‍👧. */
+const UNPRINTABLE = /[^\P{C}\u200d]|[\p{Zl}\p{Zp}]/u;
 const HEX_ENCODING = 'hex';
 const PLAYER_ID_BYTES = 8;
 const INVITE_CODE_BYTES = 6;
@@ -167,7 +169,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
   async function dispatch(session: RoomSession, message: IncomingMessage, renewed: number, now: number) {
     const { type } = message;
     const value = typeof message.value === 'string' ? message.value.trim() : '';
-    await update(session.code, room => {
+    return update(session.code, room => {
       if (!room) throw Error(ERROR_MESSAGE.ROOM_EXPIRED);
       const changed = sweep(room, now);
       const wasActive = room.game?.active === true;
@@ -200,9 +202,13 @@ export function createRoomService(update: UpdateRoom): RoomService {
       if (type === MESSAGE.CHAT) {
         const sender = player ?? spectator;
         if (!sender) throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
-        if (!value || value.length > MAX_CHAT_LENGTH || /[\p{C}\p{Zl}\p{Zp}]/u.test(value)) throw Error(ERROR_MESSAGE.INVALID_CHAT);
-        room.chat.push({ id: ++room.chatId, name: sender.name, value });
-        room.chat = room.chat.slice(-CHAT_HISTORY_LIMIT);
+        if (!value || value.length > MAX_CHAT_LENGTH || UNPRINTABLE.test(value)) throw Error(ERROR_MESSAGE.INVALID_CHAT);
+        const seq = Number.isSafeInteger(message.seq) ? message.seq as number : undefined;
+        if (seq === undefined || seq > (sender.chatSeq ?? 0)) {
+          room.chat.push({ id: ++room.chatId, name: sender.name, value, seq });
+          room.chat = room.chat.slice(-CHAT_HISTORY_LIMIT);
+          sender.chatSeq = seq ?? sender.chatSeq;
+        }
         sender.until = now + LEASE_MS;
         return room;
       }

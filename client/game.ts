@@ -2,7 +2,8 @@ import { TEXT } from './text.ts';
 import { createRainField } from './rain.ts';
 import { createInstallScreen, installPercent, installResult, installSpeed } from './install.ts';
 import { createServerClock } from './server-clock.ts';
-import { DEFAULT_QUESTION_COUNT, GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
+import { createChatOutbox } from './chat-outbox.ts';
+import { DEFAULT_QUESTION_COUNT, GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, REFRESH_ACTIVE_MS, REFRESH_IDLE_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import type {
   GameId, Joined, JoinRequest, GameDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
@@ -44,6 +45,9 @@ const roomQuizQuestions = $('roomQuizQuestions');
 const clock = createServerClock();
 const rain = createRainField($('rainField'), clock, () => send({ type: MESSAGE.TICK }));
 const install = createInstallScreen($('installField'), $('word'), clock, send);
+const chatOutbox = createChatOutbox(send);
+/** Own messages are shown at once, below everything that is already confirmed. */
+const waitingChat = new Map<number, HTMLElement>();
 function updateLobby() {
   $('create').hidden = !!invite;
   $('join').hidden = !invite;
@@ -60,6 +64,7 @@ let request: JoinRequest | null = null;
 let state: Snapshot | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
 let reconnectSince: number | undefined;
+let connectedAt = 0;
 let lastChat = 0;
 let lastGame = '';
 let lastRoster = '';
@@ -99,9 +104,30 @@ function writeResume(record: ResumeSession | null) {
   }
 }
 
-function append(id: LogId, value: string, tone: MessageTone, submitted = '', typingPrompt = false) {
+// Only the reader's own scrolling stops a log from following its newest line. Measuring when a line
+// arrives is not enough, because a log that was hidden or resized is also away from its end.
+const following: Record<LogId, boolean> = { gameLog: true, systemLog: true, chatLog: true };
+const logIds = ['gameLog', 'systemLog', 'chatLog'] as const;
+function followLogs() {
+  for (const id of logIds) if (following[id]) $(id).scrollTop = $(id).scrollHeight;
+}
+function updateRoomTab() {
+  $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
+}
+for (const id of logIds) {
   const log = $(id);
-  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  log.addEventListener('scroll', () => {
+    if (!log.clientHeight) return;
+    following[id] = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    if (id !== 'chatLog' || !following[id] || !unread) return;
+    unread = 0;
+    updateRoomTab();
+  });
+}
+window.addEventListener('resize', followLogs);
+
+function append(id: LogId, value: string, tone: MessageTone, submitted = '', typingPrompt = false, before: Node | null = null) {
+  const log = $(id);
   const line = document.createElement('p');
   line.className = 'message-' + tone;
   line.textContent = value;
@@ -112,9 +138,23 @@ function append(id: LogId, value: string, tone: MessageTone, submitted = '', typ
     answer.textContent = submitted;
     line.append(answer);
   }
-  log.append(line);
+  log.insertBefore(line, before);
   if (log.children.length > 100) log.firstElementChild?.remove();
-  if (nearBottom || log.scrollHeight <= log.clientHeight + 50) log.scrollTop = log.scrollHeight;
+  if (following[id]) log.scrollTop = log.scrollHeight;
+  return line;
+}
+function clearWaitingChat() {
+  chatOutbox.clear();
+  for (const line of waitingChat.values()) line.remove();
+  waitingChat.clear();
+}
+function settleChat(seq: number | undefined) {
+  const value = chatOutbox.settle(seq);
+  if (seq === undefined || value === null) return null;
+  const line = waitingChat.get(seq);
+  waitingChat.delete(seq);
+  line?.classList.remove('waiting');
+  return { value, line };
 }
 function system(text: string, tone: MessageTone = 'system', submitted = '', typingPrompt = false) {
   append('gameLog', '› ' + text, tone, submitted, typingPrompt);
@@ -148,6 +188,7 @@ function disconnect(text: string) {
   old?.close();
   rain.clear();
   install.clear();
+  clearWaitingChat();
   setTitle(false);
   setReportForm(false);
   $('reportValue').value = '';
@@ -158,6 +199,14 @@ function disconnect(text: string) {
   $('notice').textContent = text;
   setLobbyBusy(false);
 }
+function reconnect() {
+  // The host closes long-lived connections every few minutes, so the first attempt should not wait.
+  const delay = reconnectSince ? 2000 : 0;
+  reconnectSince ??= Date.now();
+  if (Date.now() - reconnectSince >= RECONNECT_WINDOW_MS) return disconnect(TEXT.RECONNECT_EXPIRED);
+  $('status').textContent = TEXT.RECONNECTING;
+  retry = setTimeout(connect, delay);
+}
 function connect() {
   const entry = request;
   if (!entry) return;
@@ -166,6 +215,7 @@ function connect() {
   const ws = socket = new WebSocket(url);
   const handshake = setTimeout(() => ws.close(), HANDSHAKE_MS);
   ws.onopen = () => {
+    connectedAt = Date.now();
     const body: JoinRequest = session ? { type: MESSAGE.JOIN, name: entry.name, code: session.code, token: session.token } : entry;
     ws.send(JSON.stringify(body));
   };
@@ -175,12 +225,7 @@ function connect() {
     $('sendReport').disabled = false;
     if (code === SESSION_REPLACED) return disconnect(TEXT.SESSION_REPLACED);
     if (!session && !(entry.type === MESSAGE.JOIN && entry.token)) return disconnect(TEXT.CONNECTION_FAILED);
-    // The host closes long-lived connections every few minutes, so the first attempt should not wait.
-    const delay = reconnectSince ? 2000 : 0;
-    reconnectSince ??= Date.now();
-    if (Date.now() - reconnectSince >= RECONNECT_WINDOW_MS) return disconnect(TEXT.RECONNECT_EXPIRED);
-    $('status').textContent = TEXT.RECONNECTING;
-    retry = setTimeout(connect, delay);
+    reconnect();
   };
   ws.onmessage = event => {
     if (socket !== ws) return;
@@ -196,6 +241,14 @@ function connect() {
         $('reportValue').value = '';
       }
       system(message.message, message.ok ? 'system' : 'error');
+      return;
+    }
+    if (message.type === MESSAGE.CHAT_RESULT) {
+      const settled = settleChat(message.seq);
+      if (!settled || message.ok) return;
+      settled.line?.remove();
+      if (!$('chat').value) $('chat').value = settled.value;
+      system(message.message, 'error');
       return;
     }
     if (message.type === MESSAGE.ERROR) {
@@ -214,6 +267,7 @@ function connect() {
       session = message;
       writeResume({ code: session.code, token: session.token, name: entry.name });
       reconnectSince = undefined;
+      chatOutbox.reconnected();
       $('status').textContent = session.spectator ? TEXT.WATCHING : TEXT.CONNECTED;
       if (!first) return;
       lobby.hidden = true;
@@ -331,11 +385,12 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   }
   for (const item of chat) {
     if (item.id <= lastChat) continue;
-    append('chatLog', item.name + '  ' + item.value, 'chat');
-    if (activeTab !== 'room') unread++;
+    if (item.name === request?.name && settleChat(item.seq)) continue;
+    append('chatLog', item.name + '  ' + item.value, 'chat', '', false, waitingChat.values().next().value);
+    if (activeTab !== 'room' || !following.chatLog) unread++;
   }
   lastChat = chat.at(-1)?.id ?? lastChat;
-  $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
+  updateRoomTab();
   const changed = JSON.stringify(game);
   const lastGameState = previous?.game;
   const previousRace = lastGameState?.simultaneous && !lastGameState.falling && !lastGameState.installing ? lastGameState : null;
@@ -428,6 +483,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
       (result.charactersPerMinute === undefined ? '' : TEXT.PRACTICE_SPEED_PREFIX + result.charactersPerMinute + TEXT.PRACTICE_SPEED_SUFFIX)
     : '';
   countdown();
+  followLogs();
 }
 function updateRoomSettings() {
   const active = !!state?.game?.active;
@@ -448,6 +504,15 @@ function countdown() {
 }
 setInterval(() => {
   countdown();
+  if (session && socket?.readyState === WebSocket.OPEN && !reconnectSince &&
+    (chatOutbox.stalled() || Date.now() - connectedAt > (state?.game?.active ? REFRESH_ACTIVE_MS : REFRESH_IDLE_MS))) {
+    const old = socket;
+    socket = null;
+    reconnect();
+    // Closing at once could drop an answer the server has not handled yet.
+    setTimeout(() => old.close(), 1000);
+    return;
+  }
   if (install.reportedRecently()) return;
   if (session && (state?.game?.deadline && state.game.active || ++tickCount % 5 === 0)) send({ type: MESSAGE.TICK });
 }, 1000);
@@ -497,16 +562,19 @@ if (pictureInPicture) {
       const stylesheet = target.createElement('link');
       stylesheet.rel = 'stylesheet';
       stylesheet.href = css.href;
+      stylesheet.onload = followLogs;
       target.head.append(stylesheet);
       mini.addEventListener('pagehide', () => {
         uiDocument = document;
         document.body.prepend(app);
         rain.restart();
         install.restart();
+        followLogs();
         notice.hidden = true;
         miniWindow.hidden = false;
       }, { once: true });
       target.addEventListener('copy', preventTypingPromptCopy);
+      mini.addEventListener('resize', followLogs);
       uiDocument = target;
       target.body.append(app);
       rain.restart();
@@ -586,7 +654,15 @@ $('reportForm').onsubmit = event => {
 $('chatForm').onsubmit = event => {
   event.preventDefault();
   const field = $('chat');
-  if (field.value.trim() && send({ type: MESSAGE.CHAT, value: field.value })) field.value = '';
+  const value = field.value.trim();
+  if (!value || !request) return;
+  const seq = chatOutbox.add(value);
+  if (seq === null) return system(TEXT.RESTORING_CONNECTION, 'error');
+  field.value = '';
+  following.chatLog = true;
+  const line = append('chatLog', request.name + '  ' + value, 'chat');
+  line.classList.add('waiting');
+  waitingChat.set(seq, line);
 };
 for (const type of [MESSAGE.START, MESSAGE.PASS, MESSAGE.END] as const) $(type).onclick = () => action({ type });
 $('ready').onclick = () => {
@@ -631,13 +707,13 @@ $('copy').onclick = async () => {
 function selectTab(tab: TabName) {
   activeTab = tab;
   if (tab === 'room') unread = 0;
-  $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
+  updateRoomTab();
   $('roomTab').setAttribute('aria-selected', String(tab === 'room'));
   $('systemTab').setAttribute('aria-selected', String(tab === 'system'));
   $('roomPanel').hidden = tab !== 'room';
   $('systemLog').hidden = tab !== 'system';
-  const log = $(tab === 'room' ? 'chatLog' : 'systemLog');
-  log.scrollTop = log.scrollHeight;
+  following[tab === 'room' ? 'chatLog' : 'systemLog'] = true;
+  followLogs();
 }
 $('roomTab').onclick = () => selectTab('room');
 $('systemTab').onclick = () => selectTab('system');
