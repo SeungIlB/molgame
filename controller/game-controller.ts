@@ -87,7 +87,8 @@ async function dispatch(ws: GameSocket, message: IncomingMessage) {
     return;
   }
   await service.dispatch(ws.session, message, ws.renewed, now);
-  if (message.type !== MESSAGE.TICK || now - ws.renewed >= RENEW_INTERVAL_MS) ws.renewed = now;
+  const routine = message.type === MESSAGE.TICK || message.type === MESSAGE.PROGRESS;
+  if (!routine || now - ws.renewed >= RENEW_INTERVAL_MS) ws.renewed = now;
   if (message.type === MESSAGE.QUIT) ws.close(CLOSE_NORMAL);
 }
 

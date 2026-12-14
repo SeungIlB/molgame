@@ -86,14 +86,16 @@ function connect() {
     }
     if (message.type !== MESSAGE.STATE || !session) return;
     const { players, game, chat, host } = message;
-    round = game?.simultaneous && !game.falling ? game.round : undefined;
     const ownId = session.id;
+    const ownInstall = game?.installing && game.active ? game.progress[ownId] : undefined;
+    round = ownInstall ? ownInstall.line : game?.simultaneous && !game.falling && !game.installing ? game.round : undefined;
     ready = players.find(player => player.id === ownId)?.ready === true;
     for (const item of chat) {
       if (item.id > lastChat) print(`[채팅] ${item.name}  ${item.value}`);
     }
     lastChat = chat.at(-1)?.id ?? 0;
-    const summary = JSON.stringify([players, host, game?.falling ? [game.active, game.lives, game.winner] : game]);
+    const summary = JSON.stringify([players, host, game?.falling ? [game.active, game.lives, game.winner] :
+      game?.installing ? [game.active, Object.entries(game.progress).map(([id, own]) => [id, own.line]), game.winner] : game]);
     if (summary === lastGame) return;
     lastGame = summary;
     const playerName = (id: string) => players.find(player => player.id === id)?.name ?? TEXT.FORMER_PLAYER;
@@ -102,7 +104,10 @@ function connect() {
     if (game?.falling && game.active) {
       print(TEXT.RAIN_WEB_ONLY + Object.entries(game.lives)
         .map(([id, lives]) => playerName(id) + ' ' + (lives ? TEXT.RAIN_LIVES_PREFIX + lives : TEXT.RAIN_OUT)).join(' · '));
-    } else if (game?.active && !game.falling) {
+    } else if (game?.installing && game.active) {
+      print(Object.entries(game.progress).map(([id, own]) => playerName(id) + ' ' + own.line + '/' + game.lines.length).join(' · '));
+      if (ownInstall && !ownInstall.place) print(game.lines[ownInstall.line]);
+    } else if (game?.active && !game.falling && !game.installing) {
       const time = game.deadline ? ` · 남은 시간 약 ${Math.max(0, Math.ceil((game.deadline - Date.now()) / 1000))}초` : '';
       const word = game.words.at(-1);
       const initials = game.simultaneous ? undefined : game.initials;

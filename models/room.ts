@@ -1,5 +1,5 @@
 import type {
-  AnswerAction, GameOptions, Player, RainView, RoomMode, ScoreRound, Snapshot, TurnRound, VisibleRound,
+  AnswerAction, GameOptions, InstallView, Player, RainView, RoomMode, ScoreRound, Snapshot, TurnRound, VisibleRound,
 } from '../shared/protocol.d.ts';
 
 export interface RaceRound extends ScoreRound {
@@ -12,7 +12,7 @@ export interface RainRound extends RainView {
   nextId: number;
 }
 
-export type GameRound = TurnRound | RaceRound | RainRound;
+export type GameRound = TurnRound | RaceRound | RainRound | InstallView;
 
 interface RoomMember extends Pick<Player, 'wins'> {
   id: string;
@@ -43,6 +43,8 @@ export interface GameRules<G extends GameRound = GameRound, M extends RoomMode =
   leave(game: G | null, id: string, now: number): void;
   end(game: G): void;
   submit(game: G | null, id: string, action: AnswerAction, value: string, now: number, round?: number): void;
+  /** Returns whether anything changed, so idle updates are not stored. */
+  progress?(game: G | null, id: string, line: unknown, typed: unknown, typo: unknown): boolean;
   view?(game: G | null): VisibleRound | null;
 }
 

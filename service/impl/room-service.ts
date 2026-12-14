@@ -1,5 +1,5 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RAIN_LIVES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { DEFAULT_QUESTION_COUNT, GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, QUIZ_QUESTION_COUNTS, RAIN_LIVES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
@@ -7,6 +7,7 @@ import { typing } from '../../games/typing.ts';
 import { quiz } from '../../games/quiz.ts';
 import { topics } from '../../games/topics.ts';
 import { rain } from '../../games/rain.ts';
+import { install } from '../../games/install.ts';
 import type { GameRules, IncomingMessage, Room, RoomSession } from '../../models/room.ts';
 import type { UpdateRoom } from '../../repository/room-repository.ts';
 import type { GameId, Snapshot } from '../../shared/protocol.d.ts';
@@ -19,6 +20,7 @@ const games: Record<GameId, GameRules> = {
   [GAME_ID.QUIZ]: quiz,
   [GAME_ID.TOPICS]: topics,
   [GAME_ID.RAIN]: rain,
+  [GAME_ID.INSTALL]: install,
 };
 const CHAT_HISTORY_LIMIT = 30;
 const HEX_ENCODING = 'hex';
@@ -46,14 +48,15 @@ function recordWin(room: Room, wasActive: boolean) {
 function recordPracticeResult(room: Room, now: number) {
   const { game, practiceStartedAt } = room;
   if (practiceStartedAt === undefined || room.practiceResult || !game?.simultaneous || game.active) return;
-  const completed = game.falling ? game.lives[room.host ?? ''] === 0 : game.reveal?.number === game.total;
+  const id = room.host ?? '';
+  const completed = game.installing || (game.falling ? game.lives[id] === 0 : game.reveal?.number === game.total);
   if (!completed) return;
-  const correct = game.scores[room.host ?? ''] ?? 0;
-  const total = game.falling ? correct + RAIN_LIVES : game.total;
+  const correct = (game.installing ? game.progress[id]?.line : game.scores[id]) ?? 0;
+  const total = game.installing ? game.lines.length : game.falling ? correct + RAIN_LIVES : game.total;
   const elapsedMs = Math.max(1_000, now - practiceStartedAt);
   room.practiceResult = { correct, total,
-    charactersPerMinute: room.gameId === GAME_ID.TYPING || room.gameId === GAME_ID.RAIN
-      ? Math.round((room.practiceCharacters ?? 0) * 60_000 / elapsedMs) : undefined };
+    charactersPerMinute: room.gameId === GAME_ID.QUIZ ? undefined
+      : Math.round((room.practiceCharacters ?? 0) * 60_000 / elapsedMs) };
 }
 
 function requirePracticeGame(gameId: GameId) {
@@ -67,14 +70,14 @@ function startRound(room: Room, now: number) {
   const first = (winnerIndex + 1) % order.length;
   const turnOrder = [...order.slice(first), ...order.slice(0, first)];
   room.game = rules.start(room.mode, turnOrder, now, { technicalWords: room.technicalWords,
-    quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
+    quizDifficulty: room.quizDifficulty, quizQuestions: room.quizQuestions, topicsDifficulty: room.topicsDifficulty,
     previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
     previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
-  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous && !room.game.falling) room.previousQuizDeck = room.game.deck;
+  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous && !room.game.falling && !room.game.installing) room.previousQuizDeck = room.game.deck;
   if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
   for (const player of room.players) player.ready = false;
   if (room.practice) {
-    room.practiceStartedAt = now;
+    room.practiceStartedAt = room.game.installing ? room.game.startsAt : now;
     room.practiceCharacters = 0;
     room.practiceResult = undefined;
   }
@@ -98,13 +101,16 @@ function sweep(room: Room, now: number) {
 
 const difficulty = (value: unknown) => value === DIFFICULTY.EASY || value === DIFFICULTY.HARD ? value : DIFFICULTY.NORMAL;
 
-function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown, quizDifficulty: unknown, topicsDifficulty: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords' | 'quizDifficulty' | 'topicsDifficulty'> {
+const questionCount = (value: unknown) => QUIZ_QUESTION_COUNTS.find(count => count === value) ?? DEFAULT_QUESTION_COUNT;
+
+function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown, quizDifficulty: unknown, topicsDifficulty: unknown, quizQuestions: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords' | 'quizDifficulty' | 'quizQuestions' | 'topicsDifficulty'> {
   if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error(ERROR_MESSAGE.INVALID_GAME);
   const selected = gameId as GameId;
   return { gameId: selected, mode: games[selected].race ? ROOM_MODE.RACE :
     mode === ROOM_MODE.TIMED || mode === ROOM_MODE.SURVIVAL ? mode : ROOM_MODE.FRIENDLY,
     technicalWords: selected === GAME_ID.WORDCHAIN && technicalWords === true,
-    quizDifficulty: difficulty(quizDifficulty), topicsDifficulty: difficulty(topicsDifficulty) };
+    quizDifficulty: difficulty(quizDifficulty), topicsDifficulty: difficulty(topicsDifficulty),
+    quizQuestions: questionCount(quizQuestions) };
 }
 
 export function createRoomService(update: UpdateRoom): RoomService {
@@ -123,7 +129,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
     const state = await update(code, room => {
       if (type === MESSAGE.CREATE) {
         if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
-        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords, message.quizDifficulty, message.topicsDifficulty);
+        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords, message.quizDifficulty, message.topicsDifficulty, message.quizQuestions);
         const practice = message.practice === true ? true : undefined;
         if (practice) requirePracticeGame(settings.gameId);
         room = { host: null, players: [], ...settings, practice, game: null, chat: [], chatId: 0, version: 0 };
@@ -238,11 +244,12 @@ export function createRoomService(update: UpdateRoom): RoomService {
         case MESSAGE.CONFIGURE: {
           if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
           const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords,
-          message.quizDifficulty ?? room.quizDifficulty, message.topicsDifficulty ?? room.topicsDifficulty);
+          message.quizDifficulty ?? room.quizDifficulty, message.topicsDifficulty ?? room.topicsDifficulty, message.quizQuestions ?? room.quizQuestions);
           if (room.practice) requirePracticeGame(settings.gameId);
           if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
               settings.technicalWords !== (room.technicalWords === true) ||
               settings.quizDifficulty !== (room.quizDifficulty ?? DIFFICULTY.NORMAL) ||
+              settings.quizQuestions !== (room.quizQuestions ?? DEFAULT_QUESTION_COUNT) ||
               settings.topicsDifficulty !== (room.topicsDifficulty ?? DIFFICULTY.NORMAL)) {
             Object.assign(room, settings, { game: null, practiceResult: undefined });
             for (const item of room.players) item.ready = false;
@@ -255,15 +262,18 @@ export function createRoomService(update: UpdateRoom): RoomService {
           break;
         case MESSAGE.WORD:
         case MESSAGE.PASS:
-          // Falling words land all the time, so that alone must not void what a player just typed.
-          if (changed && !room.game?.falling) throw Error(ERROR_MESSAGE.TURN_CHANGED);
+          // These rounds keep moving on their own, so that alone must not void what a player just typed.
+          if (changed && !room.game?.falling && !room.game?.installing) throw Error(ERROR_MESSAGE.TURN_CHANGED);
           rules.submit(room.game, player.id, type, value, now, typeof message.round === 'number' ? message.round : undefined);
-          if (room.practice && room.game?.falling) {
-            room.practiceCharacters = (room.practiceCharacters ?? 0) + [...value].length;
-          } else if (room.practice && room.game?.simultaneous && !room.game.falling && room.game.reveal?.player === player.id) {
-            room.practiceCharacters = (room.practiceCharacters ?? 0) + [...room.game.reveal.answer].length;
-            recordPracticeResult(room, now);
+          if (room.practice && room.game?.simultaneous) {
+            const { game } = room;
+            const answer = game.falling || game.installing ? value : game.reveal?.player === player.id ? game.reveal.answer : '';
+            room.practiceCharacters = (room.practiceCharacters ?? 0) + [...answer].length;
+            if (answer) recordPracticeResult(room, now);
           }
+          break;
+        case MESSAGE.PROGRESS:
+          if (!rules.progress?.(room.game, player.id, message.line, message.typed, message.typo) && !changed) return null;
           break;
         default: throw Error(ERROR_MESSAGE.UNKNOWN_COMMAND);
       }

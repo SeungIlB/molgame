@@ -1,18 +1,16 @@
 import { NORMALIZATION, RAIN_GRACE_MS } from '../shared/constants.ts';
 import type { RainDrop, RainView } from '../shared/protocol.d.ts';
+import type { ServerClock } from './server-clock.ts';
 
 /** Animates the falling words. `onMissed` runs once for each word the player lets through. */
-export function createRainField(field: HTMLElement, onMissed: () => void) {
+export function createRainField(field: HTMLElement, clock: ServerClock, onMissed: () => void) {
   const elements = new Map<number, HTMLElement>();
   // Words typed here but not yet confirmed by the server.
   const pending = new Set<number>();
   const missed = new Set<number>();
   let game: RainView | null = null;
   let player = '';
-  // Messages only ever arrive late, so the largest difference seen is the closest to the real clock offset.
-  let clockOffset = -Infinity;
   let cancel = () => {};
-  const serverNow = () => Date.now() + (Number.isFinite(clockOffset) ? clockOffset : 0);
 
   function isCleared(drop: RainDrop) {
     if (!game) return true;
@@ -23,7 +21,7 @@ export function createRainField(field: HTMLElement, onMissed: () => void) {
   function draw() {
     cancel = () => {};
     if (!game?.active) return;
-    const now = serverNow();
+    const now = clock.now();
     const height = field.clientHeight;
     const visible = game.drops.filter(drop => drop.at <= now && !isCleared(drop));
     for (const [id, element] of elements) {
@@ -72,8 +70,7 @@ export function createRainField(field: HTMLElement, onMissed: () => void) {
   return {
     restart,
     clear,
-    show(next: RainView, playerId: string, serverTime: number) {
-      clockOffset = Math.max(clockOffset, serverTime - Date.now());
+    show(next: RainView, playerId: string) {
       const running = game?.active === true;
       game = next;
       player = playerId;
@@ -81,11 +78,9 @@ export function createRainField(field: HTMLElement, onMissed: () => void) {
     },
     /** The server refused a word or the connection dropped, so stop assuming unconfirmed words are gone. */
     forgetPending() { pending.clear(); },
-    /** A new connection may go through a different server with its own clock. */
-    resetClock() { clockOffset = -Infinity; },
     find(value: string) {
       const word = value.trim().normalize(NORMALIZATION);
-      const now = serverNow();
+      const now = clock.now();
       return game?.drops.find(drop => drop.word === word && drop.at <= now && !isCleared(drop))?.id;
     },
     take(id: number) {

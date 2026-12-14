@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#0d0d0d">
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
-<link rel="stylesheet" href="/game.css?v=acid-rain">
-<script type="module" src="/game.js?v=spectator-chat"></script>
+<link rel="stylesheet" href="/game.css?v=install-race">
+<script type="module" src="/game.js?v=quiz-count"></script>
 </head>
 <body>
 <div id="app">
-<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong>molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
+<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong id="appTitle">molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
 <main>
 <section id="lobby" aria-labelledby="title">
 <h1 id="title"><span aria-hidden="true">&gt; </span>친구와 몰래 즐기는 단어 게임</h1>
@@ -26,6 +26,7 @@
 <button id="practiceQuiz" type="submit" formnovalidate>자음퀴즈 연습</button>
 <button id="practiceTyping" type="submit" formnovalidate>타자 대결 연습</button>
 <button id="practiceRain" type="submit" formnovalidate>산성비 연습</button>
+<button id="practiceInstall" type="submit" formnovalidate>타자 레이스 연습</button>
 </div>
 </form>
 <p id="notice" role="status"></p>
@@ -60,7 +61,8 @@
 <div class="console-status"><small id="modeLabel"></small><h1 id="turn"></h1><p><span id="hint"></span> <strong id="clock" class="current"></strong></p><p id="scores" hidden></p><p id="practiceResult" role="status" hidden></p></div>
 <div id="gameLog" class="log" role="log" aria-label="게임 로그" tabindex="0"></div>
 <div id="rainField" class="rain-field" role="group" aria-label="떨어지는 단어" hidden></div>
-<form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
+<div id="installField" class="install-field" role="group" aria-label="타자 레이스" hidden></div>
+<form id="wordForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="word" aria-label="제출할 답" placeholder="단어 입력" autocomplete="off" spellcheck="false" maxlength="240"><button class="primary" id="submitWord" type="submit">제출</button></form>
 <div class="actions"><button id="start" type="button">게임 시작</button><button id="ready" type="button" aria-pressed="false" hidden>준비</button><button id="pass" type="button">패스</button><button id="end" type="button">라운드 종료</button><button id="reportWord" type="button" aria-expanded="false" aria-controls="reportForm" hidden>정답 제보</button><small id="readyStatus" aria-live="polite"></small></div>
 <form id="reportForm" aria-label="정답 제보" hidden>
 <input id="reportValue" aria-label="제보할 단어" placeholder="제보할 단어" autocomplete="off" maxlength="40" required>
@@ -76,6 +78,7 @@
 <option value="quiz" data-race="true">자음퀴즈</option>
 <option value="topics">단어 대결</option>
 <option value="rain" data-race="true">산성비</option>
+<option value="install" data-race="true">타자 레이스</option>
 </select>
 <select id="roomMode" aria-label="방의 진행 방식">
 <option value="friendly">친선</option>
@@ -83,6 +86,14 @@
 <option value="survival">서바이벌</option>
 </select>
 <label id="roomTechnicalOption" class="technical-option"><input id="roomTechnicalWords" type="checkbox"> 전문용어 허용 <small>(끝말잇기 전용)</small></label>
+<label id="questionsOption" hidden>문제 수
+<select id="roomQuizQuestions" aria-label="자음퀴즈 문제 수">
+<option value="5" selected>5문제</option>
+<option value="10">10문제</option>
+<option value="15">15문제</option>
+<option value="20">20문제</option>
+</select>
+</label>
 <label id="difficultyOption" hidden>난이도
 <select id="roomGameDifficulty" aria-label="게임 난이도">
 <option value="easy">쉬움</option>

@@ -1,4 +1,4 @@
-import { DIFFICULTY } from '../shared/constants.ts';
+import { DEFAULT_QUESTION_COUNT, DIFFICULTY } from '../shared/constants.ts';
 import { createRace } from './race.ts';
 
 const easyClues = [
@@ -84,4 +84,4 @@ export const quiz = createRace(questions, 20_000, '정답이 아닙니다. 초�
   const length = difficulty === DIFFICULTY.EASY ? easyClues.length :
     difficulty === DIFFICULTY.HARD ? hardClues.length : normalClues.length;
   return Array.from({ length }, (_, index) => start + index);
-});
+}, options => options?.quizQuestions ?? DEFAULT_QUESTION_COUNT);

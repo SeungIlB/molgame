@@ -1,6 +1,8 @@
 import { TEXT } from './text.ts';
 import { createRainField } from './rain.ts';
-import { GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
+import { createInstallScreen, installPercent, installResult, installSpeed } from './install.ts';
+import { createServerClock } from './server-clock.ts';
+import { DEFAULT_QUESTION_COUNT, GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
 import type {
   GameId, Joined, JoinRequest, GameDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
@@ -9,14 +11,14 @@ type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
-  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty', HTMLSelectElement>
+  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty' | 'roomQuizQuestions', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
-  & Record<'join' | 'watch' | 'create' | 'practiceQuiz' | 'practiceTyping' | 'practiceRain' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
+  & Record<'join' | 'watch' | 'create' | 'practiceQuiz' | 'practiceTyping' | 'practiceRain' | 'practiceInstall' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport' | 'switchRole', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'difficultyOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
-    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat' | 'rainField', HTMLElement>
+    'miniHelp' | 'difficultyOption' | 'questionsOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
+    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat' | 'rainField' | 'installField' | 'appTitle', HTMLElement>
   & Record<'reportDraft', HTMLAnchorElement>;
 
 type DocumentPictureInPicture = {
@@ -38,7 +40,10 @@ const resumeKey = 'molgame:room-session';
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
 const roomGameDifficulty = $('roomGameDifficulty');
-const rain = createRainField($('rainField'), () => send({ type: MESSAGE.TICK }));
+const roomQuizQuestions = $('roomQuizQuestions');
+const clock = createServerClock();
+const rain = createRainField($('rainField'), clock, () => send({ type: MESSAGE.TICK }));
+const install = createInstallScreen($('installField'), $('word'), clock, send);
 function updateLobby() {
   $('create').hidden = !!invite;
   $('join').hidden = !invite;
@@ -47,7 +52,7 @@ function updateLobby() {
 }
 updateLobby();
 function setLobbyBusy(busy: boolean) {
-  for (const id of ['join', 'watch', 'create', 'practiceQuiz', 'practiceTyping', 'practiceRain'] as const) $(id).disabled = busy;
+  for (const id of ['join', 'watch', 'create', 'practiceQuiz', 'practiceTyping', 'practiceRain', 'practiceInstall'] as const) $(id).disabled = busy;
 }
 let socket: WebSocket | null = null;
 let session: Joined | null = null;
@@ -142,6 +147,8 @@ function disconnect(text: string) {
   socket = null;
   old?.close();
   rain.clear();
+  install.clear();
+  setTitle(false);
   setReportForm(false);
   $('reportValue').value = '';
   $('sendReport').disabled = false;
@@ -193,6 +200,7 @@ function connect() {
     }
     if (message.type === MESSAGE.ERROR) {
       rain.forgetPending();
+      install.refused();
       if (!session || reconnectSince) disconnect(message.message);
       else system(message.message, 'error');
       return;
@@ -201,7 +209,8 @@ function connect() {
       clearTimeout(handshake);
       const first = !session;
       rain.forgetPending();
-      rain.resetClock();
+      install.reconnected();
+      clock.reset();
       session = message;
       writeResume({ code: session.code, token: session.token, name: entry.name });
       reconnectSince = undefined;
@@ -225,6 +234,11 @@ function connect() {
     }
   };
 }
+function setTitle(disguised: boolean) {
+  const title = disguised ? TEXT.INSTALL_TITLE : TEXT.APP_TITLE;
+  if (document.title === title) return;
+  document.title = uiDocument.title = $('appTitle').textContent = title;
+}
 function render(message: Snapshot, participantId: string, watching: boolean) {
   const previous = state;
   state = message;
@@ -232,12 +246,19 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   const { players, game, chat, host, mode, gameId } = message;
   const practice = message.practice === true;
   const falling = game?.falling && game.active ? game : null;
-  const surviving = falling?.order.includes(participantId) === true;
+  const installing = game?.installing && game.active ? game : null;
+  const questions = game?.simultaneous && !game.falling && !game.installing ? game : null;
+  const ownInstall = installing?.progress[participantId];
+  const playing = falling?.order.includes(participantId) === true || !!ownInstall && !ownInstall.place;
   shell.classList.toggle('practice', practice);
-  shell.classList.toggle('raining', !!falling);
-  shell.classList.toggle('surviving', surviving);
+  shell.classList.toggle('live', !!(falling ?? installing));
+  shell.classList.toggle('playing', playing);
+  shell.classList.toggle('installing', !!installing);
+  setTitle(!!installing);
   $('rainField').hidden = !falling;
-  $('gameLog').hidden = !!falling;
+  $('installField').hidden = !installing;
+  $('gameLog').hidden = !!(falling ?? installing);
+  clock.sync(message.serverTime);
   for (const id of ['inviteHeading', 'roomCode', 'copy', 'switchRole', 'roomRoster', 'roomChat'] as const) {
     $(id).hidden = practice;
   }
@@ -267,7 +288,8 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('spectatorCount').hidden = !spectators;
   $('spectatorCount').textContent = TEXT.SPECTATORS_PREFIX + spectators + TEXT.PEOPLE_SUFFIX;
   const label = Array.from(roomGameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
-  const modeLabel = practice ? TEXT.PRACTICE_MODE : gameId === GAME_ID.RAIN ? TEXT.RAIN_MODE : mode === ROOM_MODE.RACE ? TEXT.RACE_MODE :
+  const questionCount = quiz ? message.quizQuestions ?? DEFAULT_QUESTION_COUNT : DEFAULT_QUESTION_COUNT;
+  const modeLabel = practice ? TEXT.PRACTICE_MODE + (quiz ? ' · ' + questionCount + TEXT.QUESTIONS_SUFFIX : '') : gameId === GAME_ID.RAIN ? TEXT.RAIN_MODE : gameId === GAME_ID.INSTALL ? TEXT.INSTALL_MODE : mode === ROOM_MODE.RACE ? questionCount + TEXT.RACE_MODE_SUFFIX :
     Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
   const difficultyLabel = hasDifficulty ? Array.from(roomGameDifficulty.options).find(option => option.value === difficulty)?.textContent : null;
@@ -276,6 +298,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('modeLabel').textContent = settingsLabel;
   const settingsChanged = previous && (previous.gameId !== gameId || previous.mode !== mode ||
     (previous.technicalWords === true) !== technicalWords ||
+    quiz && (previous.quizQuestions ?? DEFAULT_QUESTION_COUNT) !== questionCount ||
     hasDifficulty && ((quiz ? previous.quizDifficulty : previous.topicsDifficulty) ?? DIFFICULTY.NORMAL) !== difficulty);
   if (settingsChanged) system(TEXT.SETTINGS_CHANGED_PREFIX + settingsLabel);
   if (!previous || settingsChanged || previous.host !== host || !!previous.game?.active !== !!game?.active) {
@@ -283,6 +306,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
     roomMode.value = mode === ROOM_MODE.RACE ? ROOM_MODE.TIMED : mode;
     $('roomTechnicalWords').checked = technicalWords;
     roomGameDifficulty.value = difficulty;
+    roomQuizQuestions.value = String(message.quizQuestions ?? DEFAULT_QUESTION_COUNT);
   }
   $('roomSettings').hidden = host !== participantId;
   updateRoomSettings();
@@ -314,28 +338,38 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('roomTab').textContent = unread ? TEXT.UNREAD_CHAT_PREFIX + unread + ')' : TEXT.ROOM_CHAT;
   const changed = JSON.stringify(game);
   const lastGameState = previous?.game;
-  const previousRace = lastGameState?.simultaneous && !lastGameState.falling ? lastGameState : null;
+  const previousRace = lastGameState?.simultaneous && !lastGameState.falling && !lastGameState.installing ? lastGameState : null;
   if (changed !== lastGame) {
     lastGame = changed;
     if (game) {
       if (game.falling) {
         if (game.active && !lastGameState?.active) {
           system(TEXT.RAIN_STARTED);
-          if (surviving) $('word').focus();
+          if (playing) $('word').focus();
         }
         const before = lastGameState?.falling && lastGameState.active ? lastGameState.order : [];
         for (const id of before) if (game.lives[id] === 0) system(name(id) + TEXT.RAIN_OUT_SUFFIX);
+      } else if (game.installing) {
+        if (game.active && !lastGameState?.active) {
+          system(TEXT.INSTALL_STARTED);
+          if (playing) $('word').focus();
+        }
+        const before = lastGameState?.installing ? lastGameState : null;
+        for (const id of game.order.filter(id => game.progress[id].place && !before?.progress[id]?.place)
+          .sort((a, b) => (game.progress[a].place ?? 0) - (game.progress[b].place ?? 0))) {
+          system(installResult(game, id) + ' · ' + name(id) + ' · ' + installSpeed(game, id, 0) + TEXT.INSTALL_SPEED_SUFFIX);
+        }
       } else if (game.active && !lastGameState?.active) system(TEXT.ROUND_STARTED_PREFIX + (game.prompt ?? game.words[0]), 'system', '', typing);
       else if (game.words.length > (lastGameState?.words.length ?? 0)) {
         for (const word of game.words.slice(lastGameState?.words.length ?? 0)) append('gameLog', '✓ ', 'system', word);
       }
-      if (game.simultaneous && !game.falling && game.reveal && game.reveal.number !== previousRace?.reveal?.number) {
+      if (questions?.reveal && questions.reveal.number !== previousRace?.reveal?.number) {
         $('word').value = '';
-        if (game.reveal.player) system(name(game.reveal.player) + TEXT.CORRECT_ANSWER_SUFFIX, 'system', game.reveal.answer);
-        else system(TEXT.ANSWER_PREFIX + game.reveal.answer + TEXT.TIMEOUT_SUFFIX, 'error');
+        if (questions.reveal.player) system(name(questions.reveal.player) + TEXT.CORRECT_ANSWER_SUFFIX, 'system', questions.reveal.answer);
+        else system(TEXT.ANSWER_PREFIX + questions.reveal.answer + TEXT.TIMEOUT_SUFFIX, 'error');
       }
       if (game.active && current) system(name(current) + TEXT.TURN_SUFFIX);
-      else if (game.active && game.simultaneous && !game.falling && game.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + game.prompt, 'system', '', typing);
+      else if (questions?.active && questions.round !== previousRace?.round && lastGameState?.active) system(TEXT.NEXT_QUESTION_PREFIX + questions.prompt, 'system', '', typing);
       if (!game.active) {
         const result = practice && message.practiceResult ? TEXT.PRACTICE_COMPLETE :
           game.winner && !practice ? name(game.winner) + TEXT.WINNER_SUFFIX : TEXT.ROUND_ENDED;
@@ -364,23 +398,29 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('word').maxLength = mode === ROOM_MODE.RACE ? MAX_CHAT_LENGTH : MAX_NAME_LENGTH;
   $('word').placeholder = mode === ROOM_MODE.RACE ? TEXT.ANSWER_PLACEHOLDER : TEXT.WORD_PLACEHOLDER;
   const rainStatus = falling && [
-    ...(watching ? [] : surviving
+    ...(watching ? [] : playing
       ? [TEXT.RAIN_LIVES_PREFIX + falling.lives[participantId], TEXT.RAIN_CLEARED_PREFIX + falling.scores[participantId]]
       : [TEXT.RAIN_OUT]),
     TEXT.RAIN_LEVEL_PREFIX + (falling.level + 1) + TEXT.RAIN_LEVEL_SUFFIX,
   ].join(' · ');
-  $('turn').textContent = rainStatus ? rainStatus : game?.active && !game.falling ? (game.simultaneous ? TEXT.QUESTION_PREFIX + game.round + '/' + game.total : myTurn ? TEXT.YOUR_TURN : name(current) + TEXT.TURN_SUFFIX) : TEXT.WAITING_FOR_ROUND;
+  $('turn').textContent = rainStatus ? rainStatus : game?.active && !installing ? (questions ? TEXT.QUESTION_PREFIX + questions.round + '/' + questions.total : myTurn ? TEXT.YOUR_TURN : name(current) + TEXT.TURN_SUFFIX) : TEXT.WAITING_FOR_ROUND;
   const lastWord = game?.words.at(-1) ?? '';
   const initials = game && !game.simultaneous ? game.initials : undefined;
-  $('hint').textContent = falling ? TEXT.RAIN_HINT : game?.active && !game.falling ? game.prompt ?? (TEXT.LAST_WORD_PREFIX + lastWord + TEXT.INITIAL_PREFIX + (initials ?? [lastWord.at(-1)]).join(' / ')) : TEXT.WAITING_FOR_HOST;
-  const scores = game?.simultaneous ? game.scores : undefined;
-  $('scores').hidden = !scores;
-  $('scores').textContent = !scores ? '' : game?.falling
+  $('hint').textContent = falling ? TEXT.RAIN_HINT : gameId === GAME_ID.INSTALL ? TEXT.INSTALL_HINT :
+    game?.active && !game.falling && !game.installing ? game.prompt ?? (TEXT.LAST_WORD_PREFIX + lastWord + TEXT.INITIAL_PREFIX + (initials ?? [lastWord.at(-1)]).join(' / ')) : TEXT.WAITING_FOR_HOST;
+  const scores = game?.simultaneous && !game.installing ? game.scores : undefined;
+  $('scores').hidden = !scores && !game?.installing;
+  $('scores').textContent = game?.installing
+    ? [...game.order].sort((a, b) => (game.progress[a].place ?? Infinity) - (game.progress[b].place ?? Infinity) || installPercent(game, b) - installPercent(game, a))
+      .map(id => name(id) + ' ' + (installResult(game, id) || installPercent(game, id) + '%')).join(' · ')
+    : !scores ? '' : game?.falling
     ? Object.entries(scores).map(([id, score]) => name(id) + ' ' +
       (game.lives[id] ? TEXT.RAIN_LIVES_PREFIX + game.lives[id] : TEXT.RAIN_OUT) + ', ' + score + TEXT.RAIN_COUNT_SUFFIX).join(' · ')
     : Object.entries(scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ');
-  if (falling) rain.show(falling, participantId, message.serverTime);
+  if (falling) rain.show(falling, participantId);
   else rain.clear();
+  if (installing) install.show(installing, participantId, name);
+  else install.clear();
   const result = message.practiceResult;
   $('practiceResult').hidden = !result;
   $('practiceResult').textContent = result
@@ -395,17 +435,20 @@ function updateRoomSettings() {
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
   const hasDifficulty = roomGameType.value === GAME_ID.QUIZ || roomGameType.value === GAME_ID.TOPICS;
   $('difficultyOption').hidden = !hasDifficulty;
+  $('questionsOption').hidden = roomGameType.value !== GAME_ID.QUIZ;
+  roomQuizQuestions.disabled = active || roomGameType.value !== GAME_ID.QUIZ;
   roomGameDifficulty.disabled = active || !hasDifficulty;
   $('roomTechnicalWords').disabled = active || roomGameType.value !== GAME_ID.WORDCHAIN;
 }
 function countdown() {
-  const deadline = state?.game?.active && !state.game.falling && state.game.deadline;
+  const deadline = state?.game?.active && !state.game.falling && !state.game.installing && state.game.deadline;
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) : null;
   $('clock').textContent = seconds === null ? '' : seconds + '초';
   $('clock').classList.toggle('message-error', seconds !== null && seconds <= 5);
 }
 setInterval(() => {
   countdown();
+  if (install.reportedRecently()) return;
   if (session && (state?.game?.deadline && state.game.active || ++tickCount % 5 === 0)) send({ type: MESSAGE.TICK });
 }, 1000);
 
@@ -413,7 +456,7 @@ $('lobbyForm').onsubmit = event => {
   event.preventDefault();
   const button = event.submitter?.id;
   const practiceGame = button === 'practiceQuiz' ? GAME_ID.QUIZ : button === 'practiceTyping' ? GAME_ID.TYPING :
-    button === 'practiceRain' ? GAME_ID.RAIN : undefined;
+    button === 'practiceRain' ? GAME_ID.RAIN : button === 'practiceInstall' ? GAME_ID.INSTALL : undefined;
   if (!invite && practiceGame) {
     $('notice').textContent = '';
     setLobbyBusy(true);
@@ -459,6 +502,7 @@ if (pictureInPicture) {
         uiDocument = document;
         document.body.prepend(app);
         rain.restart();
+        install.restart();
         notice.hidden = true;
         miniWindow.hidden = false;
       }, { once: true });
@@ -466,6 +510,7 @@ if (pictureInPicture) {
       uiDocument = target;
       target.body.append(app);
       rain.restart();
+      install.restart();
       miniWindow.hidden = true;
       notice.hidden = false;
     } catch {
@@ -478,7 +523,7 @@ if (pictureInPicture) {
   };
 }
 function typingRoundActive() {
-  return state?.gameId === GAME_ID.TYPING && state.game?.active;
+  return (state?.gameId === GAME_ID.TYPING || state?.gameId === GAME_ID.INSTALL) && state.game?.active;
 }
 
 function preventTypingPromptCopy(event: ClipboardEvent) {
@@ -503,10 +548,14 @@ for (const event of ['paste', 'drop'] as const) {
   });
 }
 
+answerField.addEventListener('input', event => install.type((event as InputEvent).isComposing));
+answerField.addEventListener('compositionend', () => install.type(false));
+
 $('wordForm').onsubmit = event => {
   event.preventDefault();
   const field = $('word');
   const game = state?.game;
+  if (game?.installing && game.active) return install.type(false);
   if (game?.falling) {
     const drop = rain.find(field.value);
     if (drop !== undefined) {
@@ -516,7 +565,7 @@ $('wordForm').onsubmit = event => {
     field.value = '';
     return;
   }
-  if (field.value.trim() && send({ type: MESSAGE.WORD, value: field.value, round: game?.simultaneous ? game.round : undefined })) field.value = '';
+  if (field.value.trim() && send({ type: MESSAGE.WORD, value: field.value, round: game?.simultaneous && !game.installing ? game.round : undefined })) field.value = '';
 };
 $('reportWord').onclick = () => {
   const open = $('reportForm').hidden === true;
@@ -553,6 +602,7 @@ $('roomSettings').onsubmit = event => {
   if (!$('applySettings').disabled) action({ type: MESSAGE.CONFIGURE, gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
     technicalWords: roomGameType.value === GAME_ID.WORDCHAIN && $('roomTechnicalWords').checked,
     quizDifficulty: roomGameType.value === GAME_ID.QUIZ ? roomGameDifficulty.value as GameDifficulty : undefined,
+    quizQuestions: roomGameType.value === GAME_ID.QUIZ ? Number(roomQuizQuestions.value) : undefined,
     topicsDifficulty: roomGameType.value === GAME_ID.TOPICS ? roomGameDifficulty.value as GameDifficulty : undefined });
 };
 $('leave').onclick = () => {

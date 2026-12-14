@@ -8,6 +8,7 @@ export type GameDifficulty = typeof DIFFICULTY[keyof typeof DIFFICULTY];
 
 export interface GameOptions {
   quizDifficulty?: GameDifficulty;
+  quizQuestions?: number;
   topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;
 }
@@ -23,6 +24,7 @@ export interface BaseRound {
 export interface TurnRound extends BaseRound {
   simultaneous?: false;
   falling?: false;
+  installing?: false;
   mode: TurnMode;
   turn: number;
   prompt?: string;
@@ -41,6 +43,7 @@ export interface Reveal {
 export interface ScoreRound extends BaseRound {
   simultaneous: true;
   falling?: false;
+  installing?: false;
   round: number;
   total: number;
   scores: Record<string, number>;
@@ -63,6 +66,7 @@ export interface RainDrop {
 export interface RainView extends BaseRound {
   simultaneous: true;
   falling: true;
+  installing?: false;
   level: number;
   drops: RainDrop[];
   cleared: Record<string, number[]>;
@@ -70,7 +74,26 @@ export interface RainView extends BaseRound {
   scores: Record<string, number>;
 }
 
-export type VisibleRound = TurnRound | ScoreView | RainView;
+export interface InstallProgress {
+  /** Lines finished so far, and characters typed correctly on the current one. */
+  line: number;
+  typed: number;
+  typo: boolean;
+  place?: number;
+  finishedAt?: number;
+}
+
+/** A typing race drawn as a package install: every player is one progress bar. */
+export interface InstallView extends BaseRound {
+  simultaneous: true;
+  falling?: false;
+  installing: true;
+  lines: string[];
+  startsAt: number;
+  progress: Record<string, InstallProgress>;
+}
+
+export type VisibleRound = TurnRound | ScoreView | RainView | InstallView;
 
 export interface Player {
   id: string;
@@ -98,6 +121,7 @@ export interface Snapshot {
   version: number;
   serverTime: number;
   quizDifficulty?: GameDifficulty;
+  quizQuestions?: number;
   topicsDifficulty?: GameDifficulty;
   technicalWords?: boolean;
   practice?: true;
@@ -137,6 +161,7 @@ export type RoomCommand =
   | { type: typeof MESSAGE.CHAT; value: string }
   | { type: typeof MESSAGE.REPORT_WORD; value: string; gameId: GameId; topic?: string }
   | { type: typeof MESSAGE.WORD; value: string; round?: number }
+  | { type: typeof MESSAGE.PROGRESS; line: number; typed: number; typo: boolean }
   | ({ type: typeof MESSAGE.CONFIGURE; gameId: GameId } & Partial<GameSelection>);
 
 export type ClientMessage = JoinRequest | RoomCommand;

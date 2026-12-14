@@ -241,6 +241,11 @@ test('room capacity, chat, host settings and reconnect', async t => {
   assert.equal(switched.game, null);
   assert.ok(switched.players.every(player => !player.ready));
   assert.deepEqual(switched.chat, chat.chat);
+  assert.equal(switched.quizQuestions, 5);
+  host.send({ type: 'configure', gameId: 'quiz', quizQuestions: 20 });
+  const longer = await guest.find('state', message => message.gameId === 'quiz' && message.quizQuestions === 20);
+  host.send({ type: 'configure', gameId: 'quiz', quizQuestions: 9_999 });
+  await guest.find('state', message => message.version > longer.version && message.quizQuestions === 5);
   members[0].peer.socket.close();
   const replacement = await client();
   replacement.send({ type: 'join', name: '참가자0', code, token: members[0].token });
@@ -315,11 +320,11 @@ test('room capacity, chat, host settings and reconnect', async t => {
   outsider.send({ type: 'join', name: '연습관전', code: soloSession.code, spectator: true });
   await outsider.find('error', message => /혼자 연습/.test(message.message));
   for (let round = 1; round <= 5; round++) {
-    assert.ok(practice.game?.simultaneous && !practice.game.falling);
+    assert.ok(practice.game?.simultaneous && !practice.game.falling && !practice.game.installing);
     const after = practice.version;
     solo.send({ type: 'word', round, value: practice.game.prompt });
     practice = await solo.find('state', state => state.version > after &&
-      state.game?.simultaneous === true && !state.game.falling && state.game.reveal?.number === round);
+      state.game?.simultaneous === true && !state.game.falling && !state.game.installing && state.game.reveal?.number === round);
   }
   assert.equal(practice.practiceResult?.correct, 5);
   assert.equal(practice.practiceResult?.total, 5);
@@ -354,4 +359,35 @@ test('room capacity, chat, host settings and reconnect', async t => {
   rainGuest.send({ type: 'quit' });
   const survived = await rainHost.find('state', state => state.game?.active === false && state.game.winner === rainRoom.id);
   assert.equal(survived.players[0].wins, 1);
+
+  const racer = await client();
+  racer.send({ type: 'create', name: '경주방장', gameId: 'install' });
+  const raceRoom = await racer.find('joined');
+  const rival = await client();
+  rival.send({ type: 'join', name: '경주참가', code: raceRoom.code });
+  const rivalMember = await rival.find('joined');
+  rival.send({ type: 'ready', ready: true });
+  await racer.find('state', state => state.players.some(player => player.ready));
+  racer.send({ type: 'start' });
+  const racing = await rival.find('state', state => state.game?.active === true);
+  assert.ok(racing.game?.installing);
+  const { lines, startsAt } = racing.game;
+  racer.send({ type: 'word', value: lines[0], round: 0 });
+  await racer.find('error', message => /문제가 바뀌었습니다/.test(message.message));
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, startsAt - Date.now())));
+  // A rival sees the bar move within a line, and whole lines only count with their exact text.
+  racer.send({ type: 'progress', line: 0, typed: 7, typo: true });
+  await rival.find('state', state => state.game?.installing === true &&
+    state.game.progress[raceRoom.id].typed === 7 && state.game.progress[raceRoom.id].typo);
+  racer.send({ type: 'word', value: lines[0].slice(0, -1), round: 0 });
+  await racer.find('error', message => /그대로/.test(message.message));
+  for (const [round, value] of lines.entries()) racer.send({ type: 'word', value, round });
+  const led = await rival.find('state', state => state.game?.installing === true && state.game.progress[raceRoom.id].place === 1);
+  assert.equal(led.game?.active, true);
+  for (const [round, value] of lines.entries()) rival.send({ type: 'word', value, round });
+  const raced = await rival.find('state', state => state.game?.installing === true && !state.game.active);
+  assert.ok(raced.game?.installing);
+  assert.equal(raced.game.winner, raceRoom.id);
+  assert.equal(raced.game.progress[rivalMember.id].place, 2);
+  assert.equal(raced.players.find(player => player.id === raceRoom.id)?.wins, 1);
 });

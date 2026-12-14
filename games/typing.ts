@@ -1,7 +1,7 @@
 import { createRace } from './race.ts';
 import { extraTypingSentences } from './typing-sentences.ts';
 
-const sentences = [
+export const typingSentences = [
   '종이컵에 물을 따라 창가에 놓았습니다.',
   '아침 햇살이 들어오자 고양이가 기지개를 켰습니다.',
   '작은 우산을 접고 빗물이 마를 때까지 기다렸습니다.',
@@ -55,5 +55,5 @@ const sentences = [
   '그가 보낸 메시지는 짧았다. "파일 이름: 초안-2. 수정할 곳이 있으면 알려 줘!"',
   ...extraTypingSentences,
 ];
-export const typing = createRace(sentences.map(answer => ({ prompt: answer, answer })), 30_000,
+export const typing = createRace(typingSentences.map(answer => ({ prompt: answer, answer })), 30_000,
   '띄어쓰기와 문장 부호까지 문장 그대로 입력하세요.');

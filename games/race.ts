@@ -1,10 +1,9 @@
 import { ERROR_MESSAGE } from '../constants/errors.ts';
-import { MESSAGE, NORMALIZATION, ROOM_MODE } from '../shared/constants.ts';
+import { DEFAULT_QUESTION_COUNT, MESSAGE, NORMALIZATION, ROOM_MODE } from '../shared/constants.ts';
 import type { GameRules, RaceRound } from '../models/room.ts';
 import type { GameOptions, ScoreView } from '../shared/protocol.d.ts';
 
 type Question = { prompt: string; answer: string };
-const questionCount = 5;
 
 function leaders(game: RaceRound) {
   const highest = Math.max(...Object.values(game.scores));
@@ -18,7 +17,8 @@ function finish(game: RaceRound, winner: string | null = null) {
 }
 
 export function createRace(questions: Question[], duration: number, wrongAnswer: string,
-    questionPool = (_options?: GameOptions) => questions.map((_, index) => index)) {
+    questionPool = (_options?: GameOptions) => questions.map((_, index) => index),
+    questionCount = (_options?: GameOptions): number => DEFAULT_QUESTION_COUNT) {
   const question = (game: RaceRound) => questions[game.deck[game.round - 1]];
   function next(game: RaceRound, now: number, player: string | null = null) {
     game.reveal = { number: game.round, answer: question(game).answer, player };
@@ -44,11 +44,12 @@ export function createRace(questions: Question[], duration: number, wrongAnswer:
     race: true,
     start(_mode, ids, now, options: (GameOptions & { previousDeck?: readonly number[] }) | undefined = undefined): RaceRound {
       const available = questionPool(options);
+      const total = questionCount(options);
       const fresh = available.filter(index => !options?.previousDeck?.includes(index));
-      const pool = fresh.length >= questionCount ? fresh : available;
-      const deck = Array.from({ length: questionCount }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      const pool = fresh.length >= total ? fresh : available;
+      const deck = Array.from({ length: total }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       return { active: true, simultaneous: true, order: ids, words: [], deck,
-        scores: Object.fromEntries(ids.map(id => [id, 0])), round: 1, total: questionCount,
+        scores: Object.fromEntries(ids.map(id => [id, 0])), round: 1, total,
         deadline: now + duration, reveal: null, winner: null };
     },
     tick(game, now) {

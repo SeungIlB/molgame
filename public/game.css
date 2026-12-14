@@ -114,6 +114,20 @@ button.primary:disabled { color: #858991; }
 .rain-field { position: relative; height: max(240px, calc(100dvh - 250px)); overflow: hidden; border-bottom: 1px dashed var(--message-error); }
 .rain-field span { position: absolute; top: 0; left: 0; white-space: nowrap; color: var(--message-system); font-size: 1.15em; line-height: 1.5; will-change: transform; }
 .rain-field .falling-low { color: var(--message-error); }
+.install-field { overflow: auto; }
+.install-command { margin-bottom: 8px; white-space: pre-wrap; color: var(--accent); }
+.install-lane { display: grid; grid-template-columns: 1ch minmax(6ch, 14ch) 12ch minmax(0, 52ch) 5ch 12ch; gap: 1ch; white-space: pre; }
+.install-lane > * { overflow: hidden; text-overflow: ellipsis; }
+.install-lane.own { color: var(--message-chat); font-weight: bold; }
+.install-lane .install-spinner, .install-lane.finished { color: var(--message-system); }
+.install-lane.typo :is(.install-state, .install-spinner) { color: var(--message-error); }
+.install-percent, .install-rate { text-align: end; }
+.install-text { margin-top: 18px; font-size: 1.15em; line-height: 1.8; user-select: none; }
+.install-text p { margin: 0; }
+.install-text .next, .install-text .done, .install-tag { color: var(--muted); }
+.install-text .now { color: var(--message-chat); }
+.install-text .typed { color: var(--message-system); }
+.install-text .wrong { color: #fff; background: #a1260d; }
 .technical-option { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .technical-option:has(input:disabled) { color: var(--muted); cursor: default; }
 #notice { margin-top: 9px; color: var(--message-error); }
@@ -233,15 +247,25 @@ button.primary:disabled { color: #858991; }
   .actions { grid-area: actions; }
   #roomSettings { grid-area: settings; }
 }
-/* A rain round takes over the whole room; chat comes back for players who are out. */
-.shell.raining { display: grid; grid-template: "room" auto "game" 1fr / minmax(0, 1fr); align-content: stretch; gap: 0; padding: 0; }
-.shell.raining:not(.surviving, .practice) { grid-template: "room room" auto "game chat" 1fr / minmax(0, 1fr) clamp(200px, 30vw, 420px); }
-.raining .room-sidebar { display: block; grid-area: room; padding-block: 6px; border-right: 0; border-bottom: 1px solid var(--line); }
-.raining .room-links { margin: 0; }
-.raining :is(.room-roster, .feedback-links, #inviteHeading, #roomCode, #copy, #switchRole, #miniHelp, #roomSettings, #start, #ready, #readyStatus) { display: none; }
-.raining article { display: flex; grid-area: game; padding-block: 8px; }
-.raining .rain-field { flex: 1 1 0; min-height: 160px; height: auto; }
-.raining .chat { grid-area: chat; margin: 8px var(--gutter) 8px 0; }
-.raining.surviving .chat { display: none; }
-@media (max-height: 560px) { .raining :is(#modeLabel, .console-status p:has(#hint)) { display: none; } }
+/* A live round takes over the whole room; chat comes back for players who are out. */
+.shell.live { display: grid; grid-template: "room" auto "game" 1fr / minmax(0, 1fr); align-content: stretch; gap: 0; padding: 0; }
+.shell.live:not(.playing, .practice) { grid-template: "room room" auto "game chat" 1fr / minmax(0, 1fr) clamp(200px, 30vw, 420px); }
+.live .room-sidebar { display: block; grid-area: room; padding-block: 6px; border-right: 0; border-bottom: 1px solid var(--line); }
+.live .room-links { margin: 0; }
+.live :is(.room-roster, .feedback-links, #inviteHeading, #roomCode, #copy, #switchRole, #miniHelp, #roomSettings, #start, #ready, #readyStatus) { display: none; }
+.live article { display: flex; grid-area: game; padding-block: 8px; }
+.live .rain-field { flex: 1 1 0; min-height: 160px; height: auto; }
+.live .chat { grid-area: chat; margin: 8px var(--gutter) 8px 0; }
+.live.playing .chat { display: none; }
+.live .install-field { flex: 0 1 auto; min-height: 0; }
+.live.installing :is(.console-status, #submitWord) { display: none; }
+@media (max-width: 640px) {
+  .install-lane { grid-template-columns: 1ch minmax(4ch, 9ch) minmax(0, 1fr) 4ch 9ch; }
+  .install-state, .install-tag { display: none; }
+}
+@media (max-height: 560px) {
+  .install-text { margin-top: 8px; line-height: 1.6; }
+  .install-text :is(.done, .next ~ .next) { display: none; }
+  .live :is(#modeLabel, .console-status p:has(#hint)) { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .log p { animation: none; } }
