@@ -1,6 +1,7 @@
 import { ERROR_MESSAGE } from './constants/errors.ts';
 import { MESSAGE, NORMALIZATION, ROOM_MODE } from './shared/constants.ts';
 import { dictionary } from './repository/dictionary-repository.ts';
+import { approvedWordchain, approvedWordchainByInitial } from './repository/approved-word-repository.ts';
 import { chemicalNames, chemicalsByInitial } from './games/chemical-names.ts';
 import type { GameRules } from './models/room.ts';
 import type { TurnMode, TurnRound } from './shared/protocol.d.ts';
@@ -80,7 +81,7 @@ export const wordchain = {
     const aliases = game.technicalWords ? chemicalNames : null;
     const specialist = aliases && (aliases.has(compact) || dictionary.hasTechnicalWord(compact));
     const word = specialist ? compact : normalized;
-    if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !dictionary.has(word))) {
+    if (!/^[가-힣]{2,20}$/u.test(word) || (!specialist && !approvedWordchain.has(word) && !dictionary.has(word))) {
       throw Error(game.technicalWords ? ERROR_MESSAGE.DICTIONARY_OR_SPECIALIST_WORD_REQUIRED : ERROR_MESSAGE.DICTIONARY_WORD_REQUIRED);
     }
     const identity = (name: string) => aliases?.get(name) ?? name;
@@ -94,6 +95,7 @@ export const wordchain = {
     const available = (candidate: string) => !used.has(identity(candidate));
     const hasContinuation = allowedInitials(word).some(initial =>
       dictionary.hasContinuation(initial, available) ||
+      approvedWordchainByInitial.get(initial)?.some(available) ||
       (game.technicalWords && (
         chemicalsByInitial.get(initial)?.some(available) ||
         dictionary.hasContinuation(initial, available, true)

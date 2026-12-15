@@ -1,5 +1,6 @@
 import { DIFFICULTY } from '../shared/constants.ts';
 import { createPromptTurns } from './prompt-turns.ts';
+import { approvedWords } from '../repository/approved-word-repository.ts';
 import { DINOSAUR_TOPIC, newTopicVocabulary } from './topic-vocabulary.ts';
 
 const vocabulary = {
@@ -69,12 +70,18 @@ const dinosaurAliases = new Map([
 ]);
 const spacedTopics = new Set(Object.keys(newVocabulary).map(topic => promptPrefix + topic));
 
-function normalizeTopicAnswer(word: string, prompt: string) {
+export function normalizeTopicAnswer(word: string, prompt: string) {
   const aliases = prompt === dinosaurPrompt ? dinosaurAliases : instrumentPrompts.has(prompt) ? instrumentAliases : undefined;
   if (!aliases && !spacedTopics.has(prompt)) return word;
   const compact = word.replace(/\s+/gu, '');
   return aliases?.get(compact) ?? compact;
 }
+
+for (const [prompt, words] of Object.entries(approvedWords.topics)) {
+  for (const word of words) prompts.get(prompt)?.add(normalizeTopicAnswer(word, prompt));
+}
+export const hasTopicPrompt = (prompt: string) => prompts.has(prompt);
+export const hasTopicAnswer = (prompt: string, word: string) => prompts.get(prompt)?.has(normalizeTopicAnswer(word, prompt)) ?? false;
 
 export const topics = createPromptTurns(prompts, '이 주제의 등록 단어를 입력하세요.', options =>
   promptPools[options?.topicsDifficulty ?? DIFFICULTY.NORMAL].map(topic => promptPrefix + topic), normalizeTopicAnswer);

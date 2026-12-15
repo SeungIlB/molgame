@@ -28,9 +28,13 @@ Windows Terminal과 PowerShell에서 실행하는 2~8인 한국어 끝말잇기�
 
 ### 정답 제보
 
-끝말잇기, 훈민정음, 단어 대결에서 제보한 단어는 [공개 GitHub Issues](https://github.com/SeungIlB/molgame/issues)에 등록됩니다. 게임 종류와 해당 주제 또는 초성만 단어와 함께 전송합니다.
+끝말잇기, 훈민정음, 단어 대결에서 제보한 단어는 공개 GitHub 이슈에 등록됩니다. 제보에 게임 종류, 주제 또는 초성, 게임 닉네임, 서버에서 받은 시각(KST)이 표시됩니다. [GitHub Issues](https://github.com/SeungIlB/molgame/issues)
 
 서버 토큰이 비어 있으면 **GitHub에서 이슈 제출** 링크를 표시합니다. 링크를 열어 GitHub에서 제출하면 접수됩니다. 자동 접수를 켜려면 `SeungIlB/molgame` 저장소에만 **Issues: Read and write** 권한이 있는 fine-grained 토큰을 Vercel Production의 `GITHUB_REPORT_TOKEN`에 등록하고 재배포합니다.
+
+저장소 소유자가 `word-addition` 이슈를 **완료로 닫기** 하면 그 단어를 승인한 것으로 처리합니다. 등록을 원하지 않으면 **계획 없음으로 닫기**를 선택하세요. Actions가 중복·형식·초성 또는 주제 존재 여부를 검사하고, 승인 목록과 게임 테스트를 통과한 변경을 PR로 만들어 병합합니다. 단어의 뜻과 주제 적합성은 이슈를 닫기 전에 직접 확인합니다. 처리 결과는 해당 이슈 댓글에 표시됩니다.
+
+이 기능은 기본 브랜치에 워크플로가 올라간 뒤 작동합니다. 저장소의 **Settings → Actions → General → Workflow permissions**에서 **Allow GitHub Actions to create and approve pull requests**를 켜고, 저장소가 squash merge를 허용해야 합니다. 기본 브랜치에 추가 병합 조건이 있으면 해당 조건도 충족해야 합니다. [GitHub Actions 저장소 설정](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository)
 
 ## PowerShell에서 플레이
 
