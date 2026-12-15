@@ -4,6 +4,7 @@ import type {
 
 export interface RaceRound extends ScoreRound {
   deck: number[];
+  cycle?: { first: number; step: number; size: number; quizDifficulty?: GameOptions['quizDifficulty'] };
 }
 
 export interface RainRound extends RainView {

@@ -1,4 +1,4 @@
-import { DEFAULT_QUESTION_COUNT, DIFFICULTY } from '../shared/constants.ts';
+import { DIFFICULTY } from '../shared/constants.ts';
 import { readQuizClues } from '../repository/quiz-clue-repository.ts';
 import { createRace } from './race.ts';
 
@@ -88,5 +88,4 @@ const questions = clues.map(([hint, answer]) => {
   return { prompt: actual + ' · ' + hint, answer };
 });
 export const quiz = createRace(questions, 20_000, '정답이 아닙니다. 초성과 힌트를 다시 확인하세요.',
-  options => pools[options?.quizDifficulty ?? DIFFICULTY.NORMAL],
-  options => options?.quizQuestions ?? DEFAULT_QUESTION_COUNT);
+  options => pools[options?.quizDifficulty ?? DIFFICULTY.NORMAL]);

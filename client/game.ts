@@ -3,7 +3,7 @@ import { createRainField } from './rain.ts';
 import { createInstallScreen, installPercent, installResult, installSpeed } from './install.ts';
 import { createServerClock } from './server-clock.ts';
 import { createChatOutbox } from './chat-outbox.ts';
-import { DEFAULT_QUESTION_COUNT, GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, RECONNECT_WINDOW_MS, REFRESH_ACTIVE_MS, REFRESH_IDLE_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED } from '../shared/constants.ts';
+import { DEFAULT_QUESTION_LIMIT, GAME_ID, GAME_PATH, HANDSHAKE_MS, INVITE_CODE, LOCAL_SOCKET_PROTOCOL, MAX_CHAT_LENGTH, MAX_NAME_LENGTH, MAX_PLAYERS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, QUESTION_LIMITS, RECONNECT_WINDOW_MS, REFRESH_ACTIVE_MS, REFRESH_IDLE_MS, RESUME_TOKEN, ROOM_MODE, SECURE_SOCKET_PROTOCOL, SESSION_REPLACED, UNLIMITED_QUESTIONS } from '../shared/constants.ts';
 import type {
   GameId, Joined, JoinRequest, GameDifficulty, ResumeSession, RoomCommand, ServerMessage, Snapshot, TurnMode,
 } from '../shared/protocol.d.ts';
@@ -12,13 +12,13 @@ type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
-  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty' | 'roomQuizQuestions', HTMLSelectElement>
+  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty' | 'roomQuestionLimit', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
   & Record<'join' | 'watch' | 'create' | 'practiceQuiz' | 'practiceTyping' | 'practiceRain' | 'practiceInstall' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport' | 'switchRole', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
-    'miniHelp' | 'difficultyOption' | 'questionsOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
+    'miniHelp' | 'difficultyOption' | 'questionLimitOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
     'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat' | 'rainField' | 'installField' | 'appTitle', HTMLElement>
   & Record<'reportDraft', HTMLAnchorElement>;
 
@@ -41,7 +41,12 @@ const resumeKey = 'molgame:room-session';
 const roomGameType = $('roomGameType');
 const roomMode = $('roomMode');
 const roomGameDifficulty = $('roomGameDifficulty');
-const roomQuizQuestions = $('roomQuizQuestions');
+const roomQuestionLimit = $('roomQuestionLimit');
+const questionLimitLabel = (limit: (typeof QUESTION_LIMITS)[number]) =>
+  limit === UNLIMITED_QUESTIONS ? TEXT.UNLIMITED : limit + TEXT.QUESTION_COUNT_SUFFIX;
+for (const limit of QUESTION_LIMITS) roomQuestionLimit.add(new Option(questionLimitLabel(limit), String(limit)));
+const previousQuizLimit = (value: number | undefined) => QUESTION_LIMITS.find(limit => limit === value) ?? DEFAULT_QUESTION_LIMIT;
+const hasQuestionLimit = (gameId: string) => gameId === GAME_ID.QUIZ || gameId === GAME_ID.TYPING;
 const clock = createServerClock();
 const rain = createRainField($('rainField'), clock, () => send({ type: MESSAGE.TICK }));
 const install = createInstallScreen($('installField'), $('word'), clock, send);
@@ -342,17 +347,19 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
   $('spectatorCount').hidden = !spectators;
   $('spectatorCount').textContent = TEXT.SPECTATORS_PREFIX + spectators + TEXT.PEOPLE_SUFFIX;
   const label = Array.from(roomGameType.options).find(option => option.value === gameId)?.textContent ?? gameId;
-  const questionCount = quiz ? message.quizQuestions ?? DEFAULT_QUESTION_COUNT : DEFAULT_QUESTION_COUNT;
-  const modeLabel = practice ? TEXT.PRACTICE_MODE + (quiz ? ' · ' + questionCount + TEXT.QUESTIONS_SUFFIX : '') : gameId === GAME_ID.RAIN ? TEXT.RAIN_MODE : gameId === GAME_ID.INSTALL ? TEXT.INSTALL_MODE : mode === ROOM_MODE.RACE ? questionCount + TEXT.RACE_MODE_SUFFIX :
+  const questionLimit = message.questionLimit ?? previousQuizLimit(message.quizQuestions);
+  const modeLabel = practice ? TEXT.PRACTICE_MODE : gameId === GAME_ID.RAIN ? TEXT.RAIN_MODE : gameId === GAME_ID.INSTALL ? TEXT.INSTALL_MODE : mode === ROOM_MODE.RACE ? '' :
     Array.from(roomMode.options).find(option => option.value === mode)?.textContent ?? mode;
   $('systemTab').textContent = label;
   const difficultyLabel = hasDifficulty ? Array.from(roomGameDifficulty.options).find(option => option.value === difficulty)?.textContent : null;
-  const settingsLabel = label + ' · ' + modeLabel + (difficultyLabel ? ' · ' + difficultyLabel : '') +
+  const settingsLabel = label + (modeLabel ? ' · ' + modeLabel : '') +
+    (hasQuestionLimit(gameId) ? ' · ' + questionLimitLabel(questionLimit) : '') +
+    (difficultyLabel ? ' · ' + difficultyLabel : '') +
     (technicalWords ? TEXT.SPECIALIST_WORDS_SUFFIX : '');
   $('modeLabel').textContent = settingsLabel;
   const settingsChanged = previous && (previous.gameId !== gameId || previous.mode !== mode ||
     (previous.technicalWords === true) !== technicalWords ||
-    quiz && (previous.quizQuestions ?? DEFAULT_QUESTION_COUNT) !== questionCount ||
+    (previous.questionLimit ?? previousQuizLimit(previous.quizQuestions)) !== questionLimit ||
     hasDifficulty && ((quiz ? previous.quizDifficulty : previous.topicsDifficulty) ?? DIFFICULTY.NORMAL) !== difficulty);
   if (settingsChanged) system(TEXT.SETTINGS_CHANGED_PREFIX + settingsLabel);
   if (!previous || settingsChanged || previous.host !== host || !!previous.game?.active !== !!game?.active) {
@@ -360,7 +367,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
     roomMode.value = mode === ROOM_MODE.RACE ? ROOM_MODE.TIMED : mode;
     $('roomTechnicalWords').checked = technicalWords;
     roomGameDifficulty.value = difficulty;
-    roomQuizQuestions.value = String(message.quizQuestions ?? DEFAULT_QUESTION_COUNT);
+    roomQuestionLimit.value = String(questionLimit);
   }
   $('roomSettings').hidden = host !== participantId;
   updateRoomSettings();
@@ -458,7 +465,7 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
       : [TEXT.RAIN_OUT]),
     TEXT.RAIN_LEVEL_PREFIX + (falling.level + 1) + TEXT.RAIN_LEVEL_SUFFIX,
   ].join(' · ');
-  $('turn').textContent = rainStatus ? rainStatus : game?.active && !installing ? (questions ? TEXT.QUESTION_PREFIX + questions.round + '/' + questions.total : myTurn ? TEXT.YOUR_TURN : name(current) + TEXT.TURN_SUFFIX) : TEXT.WAITING_FOR_ROUND;
+  $('turn').textContent = rainStatus ? rainStatus : game?.active && !installing ? (questions ? TEXT.QUESTION_PREFIX + questions.round + (questions.total === null ? '' : '/' + questions.total) : myTurn ? TEXT.YOUR_TURN : name(current) + TEXT.TURN_SUFFIX) : TEXT.WAITING_FOR_ROUND;
   const lastWord = game?.words.at(-1) ?? '';
   const initials = game && !game.simultaneous ? game.initials : undefined;
   $('hint').textContent = falling ? TEXT.RAIN_HINT : gameId === GAME_ID.INSTALL ? TEXT.INSTALL_HINT :
@@ -491,9 +498,11 @@ function updateRoomSettings() {
   roomMode.disabled = active || roomGameType.selectedOptions[0]?.dataset.race === 'true';
   const hasDifficulty = roomGameType.value === GAME_ID.QUIZ || roomGameType.value === GAME_ID.TOPICS;
   $('difficultyOption').hidden = !hasDifficulty;
-  $('questionsOption').hidden = roomGameType.value !== GAME_ID.QUIZ;
-  roomQuizQuestions.disabled = active || roomGameType.value !== GAME_ID.QUIZ;
+
   roomGameDifficulty.disabled = active || !hasDifficulty;
+  const hasLimit = hasQuestionLimit(roomGameType.value);
+  $('questionLimitOption').hidden = !hasLimit;
+  roomQuestionLimit.disabled = active || !hasLimit;
   $('roomTechnicalWords').disabled = active || roomGameType.value !== GAME_ID.WORDCHAIN;
 }
 function countdown() {
@@ -678,8 +687,9 @@ $('roomSettings').onsubmit = event => {
   if (!$('applySettings').disabled) action({ type: MESSAGE.CONFIGURE, gameId: roomGameType.value as GameId, mode: roomMode.value as TurnMode,
     technicalWords: roomGameType.value === GAME_ID.WORDCHAIN && $('roomTechnicalWords').checked,
     quizDifficulty: roomGameType.value === GAME_ID.QUIZ ? roomGameDifficulty.value as GameDifficulty : undefined,
-    quizQuestions: roomGameType.value === GAME_ID.QUIZ ? Number(roomQuizQuestions.value) : undefined,
-    topicsDifficulty: roomGameType.value === GAME_ID.TOPICS ? roomGameDifficulty.value as GameDifficulty : undefined });
+    topicsDifficulty: roomGameType.value === GAME_ID.TOPICS ? roomGameDifficulty.value as GameDifficulty : undefined,
+    questionLimit: hasQuestionLimit(roomGameType.value)
+      ? QUESTION_LIMITS.find(limit => String(limit) === roomQuestionLimit.value) : undefined });
 };
 $('leave').onclick = () => {
   send({ type: MESSAGE.QUIT });

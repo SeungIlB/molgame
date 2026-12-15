@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DIFFICULTY, QUIZ_QUESTION_COUNTS } from '../shared/constants.ts';
+import { DIFFICULTY, QUESTION_LIMITS } from '../shared/constants.ts';
 import { quiz } from './quiz.ts';
+import { readQuizClues } from '../repository/quiz-clue-repository.ts';
+
+test('quiz supports thirty distinct questions on every difficulty', () => {
+  const clues = readQuizClues();
+  assert.equal(clues.length, 19_940);
+  assert.equal(new Set(clues.map(clue => clue.answer)).size, clues.length);
+  for (const quizDifficulty of Object.values(DIFFICULTY)) {
+    const game = quiz.start('race', ['a', 'b'], 0, { quizDifficulty, questionLimit: 30 });
+    assert.equal(game.total, 30);
+    const prompts = new Set<string>();
+    while (game.active) {
+      prompts.add(quiz.view(game).prompt);
+      quiz.tick(game, game.deadline!);
+    }
+    assert.equal(prompts.size, 30);
+  }
+});
 
 test('quiz publishes a clue without exposing its answer until solved', () => {
   const game = quiz.start('race', ['a', 'b'], 0);
@@ -16,7 +33,8 @@ test('quiz publishes a clue without exposing its answer until solved', () => {
 });
 
 test('the host chooses how many distinct questions a round has', () => {
-  for (const quizQuestions of QUIZ_QUESTION_COUNTS) {
+  for (const quizQuestions of QUESTION_LIMITS) {
+    if (typeof quizQuestions !== 'number') continue;
     const game = quiz.start('race', ['a', 'b'], 0, { quizQuestions });
     assert.equal(game.total, quizQuestions);
     assert.equal(new Set(game.deck).size, quizQuestions);

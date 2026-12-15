@@ -48,10 +48,10 @@ export const RESUME_TOKEN = /^[a-f0-9]{64}$/;
 export const SESSION_REPLACED = 4001;
 export const MAX_PLAYERS = 8;
 export const MAX_SPECTATORS = 16;
+export const UNLIMITED_QUESTIONS = 'unlimited';
+export const DEFAULT_QUESTION_LIMIT = 5;
+export const QUESTION_LIMITS = [DEFAULT_QUESTION_LIMIT, 10, 15, 20, 30, UNLIMITED_QUESTIONS] as const;
 export const PRACTICE_GAMES = [GAME_ID.QUIZ, GAME_ID.TYPING, GAME_ID.RAIN, GAME_ID.INSTALL] as const;
-// Each quiz difficulty has 20 questions, so a longer round would have to repeat itself.
-export const QUIZ_QUESTION_COUNTS = [5, 10, 15, 20] as const;
-export const DEFAULT_QUESTION_COUNT = 5;
 export const RAIN_LIVES = 5;
 // A word still counts for this long after it reaches the floor, to absorb network delay.
 export const RAIN_GRACE_MS = 500;

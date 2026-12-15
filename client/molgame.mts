@@ -122,7 +122,9 @@ function connect() {
       const word = game.words.at(-1);
       const initials = game.simultaneous ? undefined : game.initials;
       const prompt = game.prompt ?? (word + ' → [' + (initials ?? [word?.at(-1)]).join(' / ') + ']');
-      const turn = game.simultaneous ? `문제 ${game.round}/${game.total}` : playerName(game.order[game.turn]) + ' 차례';
+      const turn = game.simultaneous
+        ? TEXT.QUESTION_PREFIX + game.round + (game.total === null ? '' : '/' + game.total)
+        : playerName(game.order[game.turn]) + ' 차례';
       print(`${prompt}  ${turn}${time}`);
     } else if (game) {
       const result = game.winner ? `승리  ${playerName(game.winner)}` : TEXT.ROUND_ENDED;

@@ -1,12 +1,14 @@
-import type { GAME_ID, MESSAGE, DIFFICULTY, ROOM_MODE } from './constants.ts';
+import type { GAME_ID, MESSAGE, DIFFICULTY, QUESTION_LIMITS, ROOM_MODE } from './constants.ts';
 export type GameId = typeof GAME_ID[keyof typeof GAME_ID];
 export type TurnMode = Exclude<RoomMode, typeof ROOM_MODE.RACE>;
 export type RoomMode = typeof ROOM_MODE[keyof typeof ROOM_MODE];
 export type AnswerAction = typeof MESSAGE.WORD | typeof MESSAGE.PASS;
 
 export type GameDifficulty = typeof DIFFICULTY[keyof typeof DIFFICULTY];
+export type QuestionLimit = typeof QUESTION_LIMITS[number];
 
 export interface GameOptions {
+  questionLimit?: QuestionLimit;
   quizDifficulty?: GameDifficulty;
   quizQuestions?: number;
   topicsDifficulty?: GameDifficulty;
@@ -45,7 +47,7 @@ export interface ScoreRound extends BaseRound {
   falling?: false;
   installing?: false;
   round: number;
-  total: number;
+  total: number | null;
   scores: Record<string, number>;
   reveal: Reveal | null;
 }
@@ -111,6 +113,7 @@ export interface ChatMessage {
 }
 
 export interface Snapshot {
+  questionLimit?: QuestionLimit;
   type: typeof MESSAGE.STATE;
   gameId: GameId;
   game: VisibleRound | null;

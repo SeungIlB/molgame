@@ -1,5 +1,5 @@
 import { ERROR_MESSAGE } from '../../constants/errors.ts';
-import { DEFAULT_QUESTION_COUNT, GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, QUIZ_QUESTION_COUNTS, RAIN_LIVES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
+import { DEFAULT_QUESTION_LIMIT, GAME_ID, INVITE_CODE, LEASE_MS, MAX_CHAT_LENGTH, MAX_PLAYERS, MAX_SPECTATORS, MESSAGE, DIFFICULTY, PRACTICE_GAMES, QUESTION_LIMITS, RAIN_LIVES, RENEW_INTERVAL_MS, ROOM_MODE } from '../../shared/constants.ts';
 import { randomBytes } from 'node:crypto';
 import { wordchain } from '../../wordchain.ts';
 import { hunmin } from '../../games/hunmin.ts';
@@ -32,12 +32,14 @@ const SESSION_TOKEN_BYTES = 32;
 function snapshot(state: Room): Snapshot {
   const { players, spectators, game, previousQuizDeck: _previousQuizDeck, previousTopicPrompt: _previousTopicPrompt,
     practiceStartedAt: _practiceStartedAt, practiceCharacters: _practiceCharacters, ...rest } = state;
+  const questionLimit = effectiveQuestionLimit(state.questionLimit ?? state.quizQuestions);
   const rules = games[state.gameId];
   const lastWord = game?.active ? game.words.at(-1) : undefined;
   const initials = lastWord && rules.allowedInitials?.(lastWord);
   const view = rules.view ? rules.view(game) : game?.simultaneous ? null : game;
   return { type: MESSAGE.STATE, ...rest, game: view && !view.simultaneous && initials ? { ...view, initials } : view,
     players: players.map(({ id, name, ready, wins }) => ({ id, name, ready: ready === true, wins: wins ?? 0 })),
+    questionLimit, quizQuestions: typeof questionLimit === 'number' ? questionLimit : undefined,
     spectatorCount: spectators?.length ?? 0, serverTime: Date.now() };
 }
 
@@ -51,10 +53,10 @@ function recordPracticeResult(room: Room, now: number) {
   const { game, practiceStartedAt } = room;
   if (practiceStartedAt === undefined || room.practiceResult || !game?.simultaneous || game.active) return;
   const id = room.host ?? '';
-  const completed = game.installing || (game.falling ? game.lives[id] === 0 : game.reveal?.number === game.total);
+  const completed = game.installing || (game.falling ? game.lives[id] === 0 : game.total === null || game.reveal?.number === game.total);
   if (!completed) return;
   const correct = (game.installing ? game.progress[id]?.line : game.scores[id]) ?? 0;
-  const total = game.installing ? game.lines.length : game.falling ? correct + RAIN_LIVES : game.total;
+  const total = game.installing ? game.lines.length : game.falling ? correct + RAIN_LIVES : game.total ?? game.reveal?.number ?? 0;
   const elapsedMs = Math.max(1_000, now - practiceStartedAt);
   room.practiceResult = { correct, total,
     charactersPerMinute: room.gameId === GAME_ID.QUIZ ? undefined
@@ -72,10 +74,13 @@ function startRound(room: Room, now: number) {
   const first = (winnerIndex + 1) % order.length;
   const turnOrder = [...order.slice(first), ...order.slice(0, first)];
   room.game = rules.start(room.mode, turnOrder, now, { technicalWords: room.technicalWords,
-    quizDifficulty: room.quizDifficulty, quizQuestions: room.quizQuestions, topicsDifficulty: room.topicsDifficulty,
+    questionLimit: effectiveQuestionLimit(room.questionLimit ?? room.quizQuestions),
+    quizDifficulty: room.quizDifficulty, topicsDifficulty: room.topicsDifficulty,
     previousDeck: room.gameId === GAME_ID.QUIZ ? room.previousQuizDeck : undefined,
     previousPrompt: room.gameId === GAME_ID.TOPICS ? room.previousTopicPrompt : undefined });
-  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous && !room.game.falling && !room.game.installing) room.previousQuizDeck = room.game.deck;
+  if (room.gameId === GAME_ID.QUIZ && room.game.simultaneous && !room.game.falling && !room.game.installing && room.game.deck.length) {
+    room.previousQuizDeck = room.game.deck;
+  }
   if (room.gameId === GAME_ID.TOPICS && !room.game.simultaneous) room.previousTopicPrompt = room.game.prompt;
   for (const player of room.players) player.ready = false;
   if (room.practice) {
@@ -103,16 +108,17 @@ function sweep(room: Room, now: number) {
 
 const difficulty = (value: unknown) => value === DIFFICULTY.EASY || value === DIFFICULTY.HARD ? value : DIFFICULTY.NORMAL;
 
-const questionCount = (value: unknown) => QUIZ_QUESTION_COUNTS.find(count => count === value) ?? DEFAULT_QUESTION_COUNT;
+const effectiveQuestionLimit = (value: unknown) => QUESTION_LIMITS.find(limit => limit === value) ?? DEFAULT_QUESTION_LIMIT;
 
-function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown, quizDifficulty: unknown, topicsDifficulty: unknown, quizQuestions: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords' | 'quizDifficulty' | 'quizQuestions' | 'topicsDifficulty'> {
+function gameSettings(gameId: unknown, mode: unknown, technicalWords: unknown, quizDifficulty: unknown,
+    topicsDifficulty: unknown, questionLimit: unknown): Pick<Room, 'gameId' | 'mode' | 'technicalWords' | 'quizDifficulty' | 'topicsDifficulty' | 'questionLimit'> {
   if (typeof gameId !== 'string' || !Object.hasOwn(games, gameId)) throw Error(ERROR_MESSAGE.INVALID_GAME);
   const selected = gameId as GameId;
   return { gameId: selected, mode: games[selected].race ? ROOM_MODE.RACE :
     mode === ROOM_MODE.TIMED || mode === ROOM_MODE.SURVIVAL ? mode : ROOM_MODE.FRIENDLY,
     technicalWords: selected === GAME_ID.WORDCHAIN && technicalWords === true,
     quizDifficulty: difficulty(quizDifficulty), topicsDifficulty: difficulty(topicsDifficulty),
-    quizQuestions: questionCount(quizQuestions) };
+    questionLimit: effectiveQuestionLimit(questionLimit) };
 }
 
 export function createRoomService(update: UpdateRoom): RoomService {
@@ -131,7 +137,8 @@ export function createRoomService(update: UpdateRoom): RoomService {
     const state = await update(code, room => {
       if (type === MESSAGE.CREATE) {
         if (room) throw Error(ERROR_MESSAGE.RECREATE_ROOM);
-        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords, message.quizDifficulty, message.topicsDifficulty, message.quizQuestions);
+        const settings = gameSettings(message.gameId ?? GAME_ID.WORDCHAIN, message.mode, message.technicalWords,
+          message.quizDifficulty, message.topicsDifficulty, message.questionLimit ?? message.quizQuestions);
         const practice = message.practice === true ? true : undefined;
         if (practice) requirePracticeGame(settings.gameId);
         room = { host: null, players: [], ...settings, practice, game: null, chat: [], chatId: 0, version: 0 };
@@ -250,13 +257,14 @@ export function createRoomService(update: UpdateRoom): RoomService {
         case MESSAGE.CONFIGURE: {
           if (room.game?.active) throw Error(ERROR_MESSAGE.ROUND_MUST_END);
           const settings = gameSettings(message.gameId, message.mode, message.technicalWords ?? room.technicalWords,
-          message.quizDifficulty ?? room.quizDifficulty, message.topicsDifficulty ?? room.topicsDifficulty, message.quizQuestions ?? room.quizQuestions);
+          message.quizDifficulty ?? room.quizDifficulty, message.topicsDifficulty ?? room.topicsDifficulty,
+          message.questionLimit ?? message.quizQuestions ?? room.questionLimit ?? room.quizQuestions);
           if (room.practice) requirePracticeGame(settings.gameId);
           if (settings.gameId !== room.gameId || settings.mode !== room.mode ||
               settings.technicalWords !== (room.technicalWords === true) ||
               settings.quizDifficulty !== (room.quizDifficulty ?? DIFFICULTY.NORMAL) ||
-              settings.quizQuestions !== (room.quizQuestions ?? DEFAULT_QUESTION_COUNT) ||
-              settings.topicsDifficulty !== (room.topicsDifficulty ?? DIFFICULTY.NORMAL)) {
+              settings.topicsDifficulty !== (room.topicsDifficulty ?? DIFFICULTY.NORMAL) ||
+              settings.questionLimit !== effectiveQuestionLimit(room.questionLimit ?? room.quizQuestions)) {
             Object.assign(room, settings, { game: null, practiceResult: undefined });
             for (const item of room.players) item.ready = false;
           }
@@ -265,6 +273,7 @@ export function createRoomService(update: UpdateRoom): RoomService {
         case MESSAGE.END:
           if (!room.game?.active) throw Error(ERROR_MESSAGE.NO_ACTIVE_ROUND);
           rules.end(room.game);
+          if (room.practice && room.game.simultaneous && !room.game.falling && !room.game.installing && room.game.total === null) recordPracticeResult(room, now);
           break;
         case MESSAGE.WORD:
         case MESSAGE.PASS:
