@@ -1,4 +1,5 @@
 import { DEFAULT_QUESTION_COUNT, DIFFICULTY } from '../shared/constants.ts';
+import { readQuizClues } from '../repository/quiz-clue-repository.ts';
 import { createRace } from './race.ts';
 
 const easyClues = [
@@ -70,18 +71,22 @@ const hardClues = [
 ];
 
 // Keep the original question indexes readable for rounds already stored in Redis.
-const clues = [...easyClues, ...normalClues, ...hardClues];
+const pools = { easy: [] as number[], normal: [] as number[], hard: [] as number[] };
+const clues = [easyClues, normalClues, hardClues].flatMap((group, index) => {
+  const pool = Object.values(pools)[index];
+  const offset = [0, easyClues.length, easyClues.length + normalClues.length][index];
+  pool.push(...group.map((_, position) => offset + position));
+  return group;
+});
+for (const { difficulty, hint, answer } of readQuizClues()) {
+  pools[difficulty as keyof typeof pools].push(clues.length);
+  clues.push([String(hint), String(answer)]);
+}
 const questions = clues.map(([hint, answer]) => {
   const consonants = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   const actual = [...answer].map(syllable => consonants[Math.floor((syllable.charCodeAt(0) - 0xac00) / 588)]).join('');
   return { prompt: actual + ' · ' + hint, answer };
 });
-const normalStart = easyClues.length;
-const hardStart = normalStart + normalClues.length;
-export const quiz = createRace(questions, 20_000, '정답이 아닙니다. 초성과 힌트를 다시 확인하세요.', options => {
-  const difficulty = options?.quizDifficulty ?? DIFFICULTY.NORMAL;
-  const start = difficulty === DIFFICULTY.EASY ? 0 : difficulty === DIFFICULTY.HARD ? hardStart : normalStart;
-  const length = difficulty === DIFFICULTY.EASY ? easyClues.length :
-    difficulty === DIFFICULTY.HARD ? hardClues.length : normalClues.length;
-  return Array.from({ length }, (_, index) => start + index);
-}, options => options?.quizQuestions ?? DEFAULT_QUESTION_COUNT);
+export const quiz = createRace(questions, 20_000, '정답이 아닙니다. 초성과 힌트를 다시 확인하세요.',
+  options => pools[options?.quizDifficulty ?? DIFFICULTY.NORMAL],
+  options => options?.quizQuestions ?? DEFAULT_QUESTION_COUNT);
