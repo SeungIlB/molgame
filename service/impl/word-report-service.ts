@@ -21,7 +21,8 @@ export function createWordReportService(
 ) {
   return async (session: RoomSession, value: unknown, expectedGame: unknown, expectedTopic: unknown, now: number) => {
     const room = await readRoom(session.code);
-    if (!room?.players.some(player => player.id === session.id && player.token === session.token && player.until > now)) {
+    const reporter = room?.players.find(player => player.id === session.id && player.token === session.token && player.until > now);
+    if (!room || !reporter) {
       throw Error(ERROR_MESSAGE.PARTICIPATION_EXPIRED);
     }
     const word = typeof value === 'string' ? value.normalize(NORMALIZATION).trim().replace(/ +/g, ' ') : '';
@@ -32,7 +33,7 @@ export function createWordReportService(
     const topic = room.game && !room.game.simultaneous ? room.game.prompt : undefined;
     if (gameId !== GAME_ID.WORDCHAIN && !topic) throw Error(ERROR_MESSAGE.REPORT_NO_CONTEXT);
     if (expectedGame !== gameId || expectedTopic !== topic) throw Error(ERROR_MESSAGE.REPORT_NO_CONTEXT);
-    const report = { game, topic, word };
+    const report = { game, topic, word, reporter: reporter.name, reportedAt: now };
     if (!token) return wordReportDraftUrl(report);
     const fingerprint = createHash('sha256').update(JSON.stringify([gameId, topic, word.replaceAll(' ', '').toLowerCase()])).digest('hex');
     if (!await reserveReport(fingerprint)) throw Error(ERROR_MESSAGE.REPORT_LIMIT);

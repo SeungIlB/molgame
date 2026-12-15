@@ -27,3 +27,11 @@ body:
     attributes:
       label: 추가 이유 또는 출처
       description: 왜 정답으로 인정되어야 하는지, 사전 링크가 있다면 함께 적어 주세요.
+  - type: input
+    id: reporter
+    attributes:
+      label: 제보자 (게임 닉네임)
+  - type: input
+    id: reportedAt
+    attributes:
+      label: 제보 시각 (KST)

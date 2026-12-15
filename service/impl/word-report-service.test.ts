@@ -26,16 +26,16 @@ test('word reports validate room context and deduplicate equivalent entries', as
   await assert.rejects(submit(session, '베이스', 'topics', '주제 과일', 0), /제보할 수/);
   await submit(session, ' 베이스 기타 ', 'topics', '주제 악기', 0);
   await assert.rejects(submit(session, '베이스기타', 'topics', '주제 악기', 0), /이미 접수/);
-  assert.deepEqual(sent, [{ game: '단어 대결', topic: '주제 악기', word: '베이스 기타' }]);
+  assert.deepEqual(sent, [{ game: '단어 대결', topic: '주제 악기', word: '베이스 기타', reporter: '닉네임', reportedAt: 0 }]);
 });
 
-test('GitHub issue contains only game context and the reported word', async () => {
-  await createWordReportIssue('server-token', { game: '끝말잇기', word: '예시' }, async (url, options) => {
+test('GitHub issue contains the game context, word, game nickname and KST report time', async () => {
+  await createWordReportIssue('server-token', { game: '끝말잇기', word: '예시', reporter: '닉네임', reportedAt: 0 }, async (url, options) => {
     assert.equal(url, 'https://api.github.com/repos/SeungIlB/molgame/issues');
     assert.equal(options?.method, 'POST');
     assert.deepEqual(JSON.parse(String(options?.body)), {
       title: '[정답 제보] 끝말잇기 · 예시',
-      body: '게임: 끝말잇기\n\n주제 또는 초성: 없음\n\n제보 단어: 예시',
+      body: '게임: 끝말잇기\n\n주제 또는 초성: 없음\n\n제보 단어: 예시\n\n제보자 (게임 닉네임): 닉네임\n\n제보 시각: 1970. 1. 1. 9:00:00 KST',
       labels: ['word-addition'],
     });
     return new Response(null, { status: 201 });
@@ -53,4 +53,6 @@ test('a missing server token returns a prefilled public issue without posting', 
   assert.equal(url.searchParams.get('game'), '단어 대결');
   assert.equal(url.searchParams.get('topic'), '주제 악기');
   assert.equal(url.searchParams.get('word'), '베이스 기타');
+  assert.equal(url.searchParams.get('reporter'), '닉네임');
+  assert.equal(url.searchParams.get('reportedAt'), '1970. 1. 1. 9:00:00 KST');
 });
