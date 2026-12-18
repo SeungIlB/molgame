@@ -12,14 +12,14 @@ type TabName = 'room' | 'system';
 type MessageTone = 'chat' | 'system' | 'error';
 type LogId = 'gameLog' | 'systemLog' | 'chatLog';
 type Elements = Record<'name' | 'word' | 'chat' | 'reportValue' | 'roomTechnicalWords', HTMLInputElement>
-  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty' | 'roomQuestionLimit', HTMLSelectElement>
+  & Record<'roomMode' | 'roomGameType' | 'roomGameDifficulty' | 'roomQuestionLimit' | 'screenTheme', HTMLSelectElement>
   & Record<'lobbyForm' | 'roomSettings' | 'chatForm' | 'wordForm' | 'reportForm', HTMLFormElement>
   & Record<'join' | 'watch' | 'create' | 'practiceQuiz' | 'practiceTyping' | 'practiceRain' | 'practiceInstall' | 'applySettings' | 'start' | 'pass' | 'end' | 'submitWord' | 'ready' |
     'miniWindow' | 'restoreWindow' | 'leave' | 'copy' | 'roomTab' | 'systemTab' | 'reportWord' | 'sendReport' | 'switchRole', HTMLButtonElement>
   & Record<LogId | 'app' | 'lobby' | 'shell' | 'status' | 'notice' | 'roomCode' | 'playerCount' | 'spectatorCount' |
     'modeLabel' | 'players' | 'readyStatus' | 'turn' | 'hint' | 'scores' | 'clock' | 'miniNotice' |
     'miniHelp' | 'difficultyOption' | 'questionLimitOption' | 'roomPanel' | 'chatTabs' | 'practiceChoices' |
-    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat' | 'rainField' | 'installField' | 'appTitle', HTMLElement>
+    'practiceResult' | 'inviteHeading' | 'roomRoster' | 'roomChat' | 'rainField' | 'installField' | 'appTitle' | 'roundProgress', HTMLElement>
   & Record<'reportDraft', HTMLAnchorElement>;
 
 type DocumentPictureInPicture = {
@@ -130,6 +130,25 @@ for (const id of logIds) {
   });
 }
 window.addEventListener('resize', followLogs);
+
+const themeSelect = $('screenTheme');
+const themeKey = 'molgame:screen-theme';
+try {
+  themeSelect.value = localStorage.getItem(themeKey) === 'claude' ? 'claude' : 'codex';
+} catch {
+  // The theme can still be changed when persistent storage is unavailable.
+}
+document.documentElement.dataset.screenTheme = themeSelect.value;
+themeSelect.onchange = () => {
+  document.documentElement.dataset.screenTheme = themeSelect.value;
+  uiDocument.documentElement.dataset.screenTheme = themeSelect.value;
+  try {
+    localStorage.setItem(themeKey, themeSelect.value);
+  } catch {
+    // The applied theme stays active in this tab.
+  }
+  followLogs();
+};
 
 function append(id: LogId, value: string, tone: MessageTone, submitted = '', typingPrompt = false, before: Node | null = null) {
   const log = $(id);
@@ -472,13 +491,15 @@ function render(message: Snapshot, participantId: string, watching: boolean) {
     game?.active && !game.falling && !game.installing ? game.prompt ?? (TEXT.LAST_WORD_PREFIX + lastWord + TEXT.INITIAL_PREFIX + (initials ?? [lastWord.at(-1)]).join(' / ')) : TEXT.WAITING_FOR_HOST;
   const scores = game?.simultaneous && !game.installing ? game.scores : undefined;
   $('scores').hidden = !scores && !game?.installing;
-  $('scores').textContent = game?.installing
+  const scoreLines = game?.installing
     ? [...game.order].sort((a, b) => (game.progress[a].place ?? Infinity) - (game.progress[b].place ?? Infinity) || installPercent(game, b) - installPercent(game, a))
-      .map(id => name(id) + ' ' + (installResult(game, id) || installPercent(game, id) + '%')).join(' · ')
-    : !scores ? '' : game?.falling
+      .map(id => name(id) + ' ' + (installResult(game, id) || installPercent(game, id) + '%'))
+    : !scores ? [] : game?.falling
     ? Object.entries(scores).map(([id, score]) => name(id) + ' ' +
-      (game.lives[id] ? TEXT.RAIN_LIVES_PREFIX + game.lives[id] : TEXT.RAIN_OUT) + ', ' + score + TEXT.RAIN_COUNT_SUFFIX).join(' · ')
-    : Object.entries(scores).map(([id, score]) => name(id) + ' ' + score + '점').join(' · ');
+      (game.lives[id] ? TEXT.RAIN_LIVES_PREFIX + game.lives[id] : TEXT.RAIN_OUT) + ', ' + score + TEXT.RAIN_COUNT_SUFFIX)
+    : Object.entries(scores).map(([id, score]) => name(id) + ' ' + score + '점');
+  $('scores').textContent = scoreLines.join(' · ');
+  $('roundProgress').textContent = scoreLines.join('\n') || TEXT.WAITING_FOR_ROUND;
   if (falling) rain.show(falling, participantId);
   else rain.clear();
   if (installing) install.show(installing, participantId, name);
@@ -566,6 +587,7 @@ if (pictureInPicture) {
       target.title = document.title;
       target.documentElement.lang = document.documentElement.lang;
       target.documentElement.style.colorScheme = 'dark';
+      target.documentElement.dataset.screenTheme = themeSelect.value;
       const css = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]');
       if (!css) throw Error('Missing game stylesheet');
       const stylesheet = target.createElement('link');

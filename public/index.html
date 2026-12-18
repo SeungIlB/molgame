@@ -7,12 +7,19 @@
 <meta name="theme-color" content="#0d0d0d">
 <title>molgame</title>
 <link rel="icon" type="image/svg+xml" href="/terminal.svg">
-<link rel="stylesheet" href="/game.css?v=chat-outbox">
-<script type="module" src="/game.js?v=question-limit"></script>
+<link rel="stylesheet" href="/game.css?v=cli-theme">
+<script type="module" src="/game.js?v=cli-theme"></script>
 </head>
 <body>
 <div id="app">
-<header><div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong id="appTitle">molgame</strong></div><small id="status" aria-live="polite">연결 대기</small></header>
+<header>
+<div class="terminal-tab"><span class="logo" aria-hidden="true">&gt;_</span><strong id="appTitle">molgame</strong></div>
+<small id="status" aria-live="polite">연결 대기</small>
+<select id="screenTheme" aria-label="화면 테마">
+<option value="codex">Codex</option>
+<option value="claude">Claude</option>
+</select>
+</header>
 <main>
 <section id="lobby" aria-labelledby="title">
 <h1 id="title"><span aria-hidden="true">&gt; </span>친구와 몰래 즐기는 단어 게임</h1>
@@ -109,6 +116,10 @@
 <div id="chatLog" class="log" role="log" aria-label="방 채팅 메시지" tabindex="0"></div>
 <form id="chatForm"><span class="prompt" aria-hidden="true">&gt;</span><input id="chat" aria-label="채팅 메시지" placeholder="채팅 메시지" autocomplete="off" maxlength="240"><button type="submit">전송</button></form>
 </div>
+</section>
+<section class="round-panel" aria-labelledby="roundProgressHeading">
+<h2 id="roundProgressHeading">라운드 진행</h2>
+<p id="roundProgress"></p>
 </section>
 </section>
 </main>

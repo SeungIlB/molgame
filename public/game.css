@@ -271,3 +271,153 @@ button.primary:disabled { color: #858991; }
 .log .waiting { animation: waiting 0s 1s both; }
 @keyframes waiting { from { opacity: 1; } to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .log p:not(.waiting) { animation: none; } }
+
+#screenTheme {
+  align-self: center;
+  min-height: 0;
+  padding-block: 2px;
+  color: var(--muted);
+  background: var(--terminal-tab);
+}
+.round-panel { display: none; }
+
+:root[data-screen-theme="claude"] {
+  color: #f2f2f2;
+  background: #101012;
+  --line: #444449;
+  --terminal-bar: #19191c;
+  --terminal-tab: #252528;
+  --muted: #a7a7af;
+  --accent: #eb9f7f;
+  --message-chat: #fff;
+  --message-system: #4eba65;
+  --message-error: #ff6b80;
+}
+:root[data-screen-theme="claude"] header { align-items: center; }
+:root[data-screen-theme="claude"] .terminal-tab {
+  min-width: 0;
+  padding-inline: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+:root[data-screen-theme="claude"] .logo {
+  width: auto;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+}
+:root[data-screen-theme="claude"] #lobby {
+  max-width: min(690px, calc(100% - 2 * var(--gutter)));
+  margin: var(--gutter);
+  border: 1px solid var(--line);
+  background: var(--terminal-bar);
+}
+:root[data-screen-theme="claude"] #wordForm {
+  padding: 6px 8px;
+  border: 1px solid #888;
+  border-left: 2px solid #d77757;
+  background: var(--terminal-bar);
+}
+:root[data-screen-theme="claude"] .chat { background: var(--terminal-tab); }
+:root[data-screen-theme="claude"] .log .message-system {
+  padding-left: 8px;
+  border-left: 2px solid var(--message-system);
+  background: color-mix(in srgb, var(--message-system) 11%, transparent);
+}
+:root[data-screen-theme="claude"] .log .message-error {
+  padding-left: 8px;
+  border-left: 2px solid var(--message-error);
+  background: color-mix(in srgb, #7a2936 32%, transparent);
+}
+
+@media (min-width: 660px) {
+  :root[data-screen-theme="claude"] .shell {
+    grid-template: "room room" auto "game side" minmax(0, 1fr) / minmax(0, 1fr) clamp(220px, 33vw, 460px);
+    align-content: stretch;
+    height: calc(100dvh - 39px);
+    min-height: 480px;
+  }
+  :root[data-screen-theme="claude"] .room-sidebar {
+    display: flex;
+    grid-area: room;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px var(--gutter);
+    max-height: 36dvh;
+    overflow: auto;
+    padding-block: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--terminal-bar);
+  }
+  :root[data-screen-theme="claude"] #players { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  :root[data-screen-theme="claude"] #miniHelp { max-width: 45ch; }
+  :root[data-screen-theme="claude"] article {
+    grid-area: game;
+    overflow: auto;
+    padding-block: var(--gutter);
+  }
+  :root[data-screen-theme="claude"] #gameLog {
+    flex: 1 1 0;
+    min-height: 75px;
+    height: auto;
+  }
+  :root[data-screen-theme="claude"] #wordForm { margin-top: auto; }
+  :root[data-screen-theme="claude"] .shell:not(.live.playing) .chat,
+  :root[data-screen-theme="claude"] .shell:is(.practice, .live.playing) .round-panel {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+    margin: var(--gutter) var(--gutter) var(--gutter) 0;
+    border: 1px solid var(--line);
+    background: var(--terminal-tab);
+  }
+  :root[data-screen-theme="claude"] #roomPanel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  :root[data-screen-theme="claude"] .chat .log { flex: 1 1 0; height: auto; }
+  :root[data-screen-theme="claude"] .chat form { flex: none; }
+  :root[data-screen-theme="claude"] .round-panel h2 {
+    margin: 0;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--line);
+    color: var(--accent);
+  }
+  :root[data-screen-theme="claude"] #roundProgress {
+    margin: 0;
+    padding: 10px;
+    white-space: pre-line;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  :root[data-screen-theme="claude"] .shell:is(.practice, .live.playing) #scores { display: none; }
+}
+
+@media (max-width: 659px) {
+  :root[data-screen-theme="claude"] .shell.live:not(.playing, .practice) {
+    grid-template: "room" auto "game" auto "chat" auto / minmax(0, 1fr);
+  }
+  :root[data-screen-theme="claude"] .live .chat { margin-left: var(--gutter); }
+}
+
+@media (min-width: 601px) and (max-width: 659px) {
+  :root[data-screen-theme="claude"] .shell:not(.live) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-screen-theme="claude"] .shell:not(.live) .room-sidebar {
+    grid-row: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  :root[data-screen-theme="claude"] .shell:not(.live) .chat { grid-column: auto; }
+}
+
+@media (max-width: 400px) {
+  .terminal-tab { min-width: 0; }
+}
